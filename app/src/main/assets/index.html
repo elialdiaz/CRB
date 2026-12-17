@@ -1,0 +1,211 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Control de repartos</title>
+<meta name="theme-color" content="#1557c0">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<style>
+html{color-scheme:light dark}body{margin:0}[hidden]{display:none!important}
+summary{cursor:pointer;font-weight:600;min-height:32px}
+/* Layout: una columna de app móvil; resumen arriba, registro, historial */
+:root{--bg:#eef1f4;--card:#fff;--fg:#14202e;--mut:#5a6878;--line:#d5dce4;--acc:#1557c0;--onacc:#fff;--ok:#137a48;--bad:#b3261e;--tag:#ffd23f;--ontag:#1d1a05}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0f151d;--card:#19222d;--fg:#e8eef5;--mut:#9aa9ba;--line:#2e3b4a;--acc:#6ea8ff;--onacc:#08172e;--ok:#5fd196;--bad:#ff8a80;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#0f151d;--card:#19222d;--fg:#e8eef5;--mut:#9aa9ba;--line:#2e3b4a;--acc:#6ea8ff;--onacc:#08172e;--ok:#5fd196;--bad:#ff8a80;color-scheme:dark}
+body{background:var(--bg);color:var(--fg);font:16px/1.4 Barlow,system-ui,sans-serif;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+*{box-sizing:border-box}
+main{max-width:520px;margin:0 auto;padding-block:16px 40px;display:grid;gap:14px}
+h1,h2,.big{font-family:"Barlow Condensed",system-ui,sans-serif;margin:0;line-height:1.1}
+h1{font-size:30px}h2{font-size:22px}
+.mut{color:var(--mut);font-size:14px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px;display:grid;gap:10px;min-width:0}
+.row{display:grid;grid-template-columns:repeat(auto-fit,minmax(0,1fr));grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:8px}
+label{display:grid;gap:4px;font-size:14px;color:var(--mut);min-width:0}
+input,select{width:100%;min-width:0;font:inherit;color:var(--fg);background:var(--card);border:1px solid var(--line);border-radius:8px;padding:10px;height:44px}
+button{font:inherit;font-weight:600;color:var(--fg);background:var(--card);border:1px solid var(--line);border-radius:8px;min-height:44px;padding:6px 10px;cursor:pointer}
+button[aria-pressed="true"]{background:var(--acc);border-color:var(--acc);color:var(--onacc)}
+button.main{background:var(--acc);border-color:var(--acc);color:var(--onacc);font-size:18px}
+button:disabled{opacity:.5}
+:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+.seg{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
+.seg button{font-size:14px;padding:6px 2px}
+.stats{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.stat{border-top:3px solid var(--line);padding-top:6px}
+.big{font-size:30px;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.ok{color:var(--ok)}.bad{color:var(--bad)}
+.tag{background:var(--tag);color:var(--ontag);border-radius:4px;padding:1px 8px;font-weight:600;font-size:14px}
+.head{display:flex;justify-content:space-between;gap:8px;align-items:center;flex-wrap:wrap}
+.num{font-variant-numeric:tabular-nums}
+</style>
+</head>
+<body>
+<main>
+<header><h1>Control de repartos</h1><div class="mut" id="hoy"></div></header>
+
+<section class="card">
+  <div class="head"><h2>Sueldo del mes</h2><select id="mes" aria-label="Mes del sueldo" style="width:auto"></select></div>
+  <div class="big" id="total"></div>
+  <div class="num" id="detalle" style="white-space:pre-line"></div>
+  <div class="mut" id="falta"></div>
+</section>
+
+<section class="card">
+  <div class="seg" id="periodo" role="group" aria-label="Periodo"></div>
+  <div class="stats" id="stats"></div>
+  <div class="mut" id="porVeh"></div>
+</section>
+
+<form class="card" id="form" novalidate>
+  <h2 id="ftitle">Nueva carga</h2>
+  <div class="seg" id="veh" role="group" aria-label="Tipo de transporte"></div>
+  <div class="row"><label>Fecha<input type="date" id="fecha"></label><label>Hora<input type="time" id="hora"></label></div>
+  <div class="mut" id="dia"></div>
+  <label>Cliente, ruta o comuna (opcional)<input id="ruta" maxlength="80" autocomplete="off"></label>
+  <div class="row">
+    <label>Cargados<input id="cargados" type="number" inputmode="numeric" min="0" step="1" placeholder="0"></label>
+    <label>Entregados<input id="entregados" type="number" inputmode="numeric" min="0" step="1" placeholder="0"></label>
+    <label>Devueltos<input id="devueltos" type="number" inputmode="numeric" min="0" step="1" placeholder="0"></label>
+  </div>
+  <label>Descuento ($)<input id="gasto" type="number" inputmode="numeric" min="0" placeholder="0"></label>
+  <label>Motivo del descuento<select id="motivo"><option>Combustible</option><option>Peaje / TAG</option><option>Estacionamiento</option><option>Multa</option><option>Adelanto</option><option>Otro</option></select></label>
+  <div class="bad" id="error" role="alert" hidden></div>
+  <button class="main" id="guardar" type="submit" disabled>Cargando…</button>
+  <button type="button" id="cancelar" hidden>Cancelar edición</button>
+</form>
+
+<details class="card" id="ajustes">
+  <summary>Mis datos y sueldo</summary>
+  <div style="display:grid;gap:10px;margin-top:10px">
+    <label>Mi nombre<input id="nombre" maxlength="40" autocomplete="name"></label>
+    <label>Sueldo base ($)<input id="base" type="number" inputmode="numeric" min="0"></label>
+    <div class="row"><label>Entregas incluidas<input id="tope" type="number" inputmode="numeric" min="0"></label><label>Pago por extra ($)<input id="tarifa" type="number" inputmode="numeric" min="0"></label></div>
+    <div class="mut">Tus datos quedan solo en este teléfono. Guarda una copia de vez en cuando para no perderlos si cambias de celular o borras el navegador.</div>
+    <div class="row"><button type="button" id="respaldo">Guardar copia</button><button type="button" id="restaurar">Recuperar copia</button></div>
+    <input type="file" id="archivo" accept=".json,application/json" hidden>
+  </div>
+</details>
+
+<div class="head"><h2>Registros</h2><button id="csv" hidden>Descargar planilla</button></div>
+<div id="aviso" class="mut" role="status"></div>
+<div id="lista" style="display:grid;gap:10px"></div>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+let cfg={nombre:"",base:550000,tope:100,tarifa:300};
+try{cfg={...cfg,...JSON.parse(localStorage.getItem("repartos-cfg"))}}catch(e){}
+const VEH=["Furgón","Moto","Camioneta","Auto"], PER=[["hoy","Hoy"],["semana","Semana"],["mes","Mes"],["todo","Todo"]];
+const money=n=>(n<0?"-$":"$")+Math.abs(Math.round(n)).toLocaleString("es-CL");
+const pad=n=>String(n).padStart(2,"0");
+const ymd=d=>d.getFullYear()+"-"+pad(d.getMonth()+1)+"-"+pad(d.getDate());
+const dayName=s=>{const d=new Date(s+"T12:00");return isNaN(d)?"":d.toLocaleDateString("es-CL",{weekday:"long"})};
+const cap=s=>s.charAt(0).toUpperCase()+s.slice(1);
+const el=(tag,cls,text)=>{const e=document.createElement(tag);if(cls)e.className=cls;if(text!=null)e.textContent=text;return e};
+const n=v=>Math.max(0,Math.round(Number(v)||0));
+let regs=new Map(), veh="Furgón", per="hoy", editing=null, touched=false, delArm=null;
+try{veh=localStorage.getItem("repartos-veh")||veh}catch(e){}
+
+function stamp(){const d=new Date();$("fecha").value=ymd(d);$("hora").value=pad(d.getHours())+":"+pad(d.getMinutes());showDay()}
+function showDay(){$("dia").textContent=$("fecha").value?"Día: "+cap(dayName($("fecha").value)):"";$("hoy").textContent=new Date().toLocaleDateString("es-CL",{weekday:"long",day:"numeric",month:"long"})}
+function seg(box,items,cur,pick){box.replaceChildren(...items.map(([v,t])=>{const b=el("button",null,t);b.type="button";b.setAttribute("aria-pressed",v===cur());b.onclick=()=>{pick(v);[...box.children].forEach((c,i)=>c.setAttribute("aria-pressed",items[i][0]===cur()))};return b}))}
+function vehSeg(){seg($("veh"),VEH.map(v=>[v,v]),()=>veh,v=>{veh=v;try{localStorage.setItem("repartos-veh",v)}catch(e){}})}
+
+function inPeriod(r){const now=new Date(),t=ymd(now);
+  if(per==="todo")return true;if(per==="hoy")return r.fecha===t;
+  if(per==="mes")return r.fecha.slice(0,7)===t.slice(0,7);
+  const m=new Date(now);m.setDate(now.getDate()-(now.getDay()+6)%7);return r.fecha>=ymd(m)&&r.fecha<=t}
+const sorted=()=>[...regs.values()].filter(inPeriod).sort((a,b)=>(b.fecha+b.hora).localeCompare(a.fecha+a.hora));
+
+function render(){
+  const list=sorted(), sum=k=>list.reduce((s,r)=>s+n(r[k]),0);
+  const pend=sum("cargados")-sum("entregados")-sum("devueltos");
+  salary();
+  $("stats").replaceChildren(...[["Cargados",sum("cargados")],["Entregados",sum("entregados"),"ok"],["Devueltos",sum("devueltos")],["Pendientes",pend,pend?"bad":""],["Descuentos",money(sum("gasto")),"bad"],["Cargas",list.length]].map(([t,v,c])=>{const d=el("div","stat");d.append(el("div","mut",t),el("div","big "+(c||""),v));return d}));
+  $("porVeh").textContent=VEH.map(v=>{const l=list.filter(r=>r.veh===v);return l.length?v+": "+l.length+" carga(s), "+l.reduce((s,r)=>s+n(r.entregados),0)+" entregados":""}).filter(Boolean).join(" · ");
+  $("lista").replaceChildren(...(list.length?list.map(card):[el("div","card mut",per==="todo"?"Aún no hay registros. Anota tu primera carga arriba y aparecerá aquí.":"Sin registros en este periodo. Toca “Todo” para ver los anteriores.")]));
+  $("csv").hidden=!regs.size;
+}
+
+function salary(){
+  const cur=ymd(new Date()).slice(0,7), sel=$("mes"), chosen=sel.value||cur;
+  const months=[...new Set([cur,...[...regs.values()].map(r=>r.fecha.slice(0,7))])].sort().reverse();
+  sel.replaceChildren(...months.map(m=>{const o=el("option",null,cap(new Date(m+"-15T12:00").toLocaleDateString("es-CL",{month:"long",year:"numeric"})));o.value=m;return o}));
+  sel.value=months.includes(chosen)?chosen:cur;
+  const l=[...regs.values()].filter(r=>r.fecha.slice(0,7)===sel.value), sum=k=>l.reduce((s,r)=>s+n(r[k]),0);
+  const ent=sum("entregados"), extra=Math.max(0,ent-cfg.tope), desc=sum("gasto");
+  $("total").textContent=money(cfg.base+extra*cfg.tarifa-desc);
+  $("detalle").textContent="Sueldo base: "+money(cfg.base)+"\nEncomiendas entregadas: "+ent+"\nExtra: "+extra+" × "+money(cfg.tarifa)+" = "+money(extra*cfg.tarifa)+"\nDescuentos: "+money(desc);
+  $("falta").textContent=ent<=cfg.tope?"Te faltan "+(cfg.tope+1-ent)+" entregas para empezar a ganar extra.":"Cada entrega adicional suma "+money(cfg.tarifa)+".";
+}
+$("mes").onchange=salary;
+
+function card(r){
+  const c=el("article","card"), h=el("div","head"), left=el("div");
+  const p=n(r.cargados)-n(r.entregados)-n(r.devueltos);
+  left.append(el("strong",null,cap(dayName(r.fecha))+" "+r.fecha.split("-").reverse().join("/")+" · "+r.hora),el("div","mut",r.ruta||""));
+  h.append(left,el("span","tag",r.veh));
+  c.append(h,el("div","num","Cargados "+n(r.cargados)+" · Entregados "+n(r.entregados)+" · Devueltos "+n(r.devueltos)));
+  c.append(el("div",p?"bad":"ok",p?"Quedan "+p+" por entregar":"Sin pendientes"));
+  c.append(el("div","num mut",n(r.gasto)?"Descuento "+money(n(r.gasto))+" ("+r.motivo+")":""));
+  const btn=(t,fn,off)=>{const b=el("button",null,t);b.disabled=!!off;b.onclick=fn;return b};
+  const a=el("div","row");
+  a.append(btn("Entregado +1",()=>put({...r,entregados:n(r.entregados)+1}),p<=0),btn("Devuelto +1",()=>put({...r,devueltos:n(r.devueltos)+1}),p<=0));
+  const b=el("div","row");
+  b.append(btn("Editar",()=>edit(r)),btn(delArm===r.id?"Toca otra vez para borrar":"Borrar",()=>{if(delArm===r.id){delArm=null;remove(r.id)}else{delArm=r.id;render()}}));
+  c.append(a,b);return c;
+}
+
+function saveLocal(){try{localStorage.setItem("repartos-regs",JSON.stringify([...regs.values()]));$("aviso").textContent=""}catch(e){$("aviso").textContent="Este navegador no permite guardar. Los datos se perderán al cerrar."}}
+function put(r){regs.set(r.id,r);saveLocal();render()}
+function remove(id){regs.delete(id);if(editing===id)reset();saveLocal();render()}
+
+function edit(r){editing=r.id;veh=r.veh;touched=true;vehSeg();
+  for(const k of ["fecha","hora","ruta","cargados","entregados","devueltos","gasto","motivo"])$(k).value=r[k]??"";
+  showDay();$("ftitle").textContent="Editar carga";$("guardar").textContent="Guardar cambios";$("cancelar").hidden=false;$("form").scrollIntoView({behavior:"smooth"})}
+function reset(){editing=null;touched=false;$("form").reset();stamp();$("ftitle").textContent="Nueva carga";$("guardar").textContent="Guardar carga";$("cancelar").hidden=true;$("error").hidden=true}
+
+$("form").onsubmit=e=>{e.preventDefault();
+  if(!touched)stamp();
+  const r={id:editing||Date.now().toString(36)+Math.random().toString(36).slice(2,7),veh,fecha:$("fecha").value,hora:$("hora").value,ruta:$("ruta").value.trim(),cargados:n($("cargados").value),entregados:n($("entregados").value),devueltos:n($("devueltos").value),gasto:n($("gasto").value),motivo:$("motivo").value};
+  const fail=m=>{$("error").textContent=m;$("error").hidden=false};
+  if(!r.fecha||!r.hora)return fail("Falta la fecha o la hora.");
+  if(!r.cargados&&!r.gasto)return fail("Escribe cuántos paquetes cargaste, o un descuento.");
+  if(r.entregados+r.devueltos>r.cargados)return fail("Entregados más devueltos supera a los cargados. Revisa las cantidades.");
+  put(r);reset();
+};
+$("cancelar").onclick=reset;
+$("fecha").oninput=$("hora").oninput=()=>{touched=true;showDay()};
+setInterval(()=>{if(!touched&&!editing)stamp()},20000);
+
+$("csv").onclick=async()=>{
+  const q=v=>{let s=String(v??"");if(/^[=+\-@]/.test(s))s="'"+s;return '"'+s.replace(/"/g,'""')+'"'};
+  const rows=[["Fecha","Hora","Día","Transporte","Ruta","Cargados","Entregados","Devueltos","Pendientes","Descuento","Motivo"]];
+  [...regs.values()].sort((a,b)=>(a.fecha+a.hora).localeCompare(b.fecha+b.hora)).forEach(r=>rows.push([r.fecha,r.hora,dayName(r.fecha),r.veh,r.ruta,n(r.cargados),n(r.entregados),n(r.devueltos),n(r.cargados)-n(r.entregados)-n(r.devueltos),n(r.gasto),n(r.gasto)?r.motivo:""]));
+  download("repartos.csv","\ufeff"+rows.map(x=>x.map(v=>typeof v==="number"?v:q(v)).join(";")).join("\r\n"),"text/csv");
+};
+function download(name,data,type){if(window.Android){window.Android.save(name,data,type);return}const a=el("a");a.href=URL.createObjectURL(new Blob([data],{type}));a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),1000)}
+
+function title(){document.querySelector("h1").textContent=cfg.nombre?"Repartos de "+cfg.nombre:"Control de repartos"}
+for(const k of ["nombre","base","tope","tarifa"]){$(k).value=cfg[k];$(k).onchange=()=>{cfg[k]=k==="nombre"?$(k).value.trim():n($(k).value);try{localStorage.setItem("repartos-cfg",JSON.stringify(cfg))}catch(e){}title();salary()}}
+$("respaldo").onclick=()=>download("copia-repartos-"+ymd(new Date())+".json",JSON.stringify({cfg,regs:[...regs.values()]}),"application/json");
+$("restaurar").onclick=()=>$("archivo").click();
+$("archivo").onchange=async()=>{const f=$("archivo").files[0];if(!f)return;
+  try{const d=JSON.parse(await f.text());
+    const ok=d.regs.filter(r=>r&&typeof r.id==="string"&&/^\d{4}-\d\d-\d\d$/.test(r.fecha)&&typeof r.hora==="string"&&VEH.includes(r.veh));
+    ok.forEach(r=>regs.set(r.id,r));
+    for(const k of ["nombre","base","tope","tarifa"])if(d.cfg&&d.cfg[k]!=null){$(k).value=d.cfg[k];$(k).onchange()}
+    saveLocal();render();$("aviso").textContent="Copia recuperada: "+ok.length+" registros."
+  }catch(e){$("aviso").textContent="Ese archivo no es una copia válida."}
+  $("archivo").value=""};
+
+seg($("periodo"),PER,()=>per,v=>{per=v;render()});vehSeg();stamp();render();
+
+try{(JSON.parse(localStorage.getItem("repartos-regs"))||[]).forEach(r=>regs.set(r.id,r))}catch(e){}
+title();$("guardar").disabled=false;$("guardar").textContent="Guardar carga";render();
+if(navigator.storage&&navigator.storage.persist)navigator.storage.persist();
+if("serviceWorker" in navigator)navigator.serviceWorker.register("sw.js").catch(()=>{});
+</script>
+</body>
+</html>
