@@ -20,7 +20,7 @@ function configurar() {
 
   var rep = hoja_(libro, "Repartidores");
   if (rep.getLastRow() < 1) {
-    rep.getRange(1, 1, 3, 4).setValues([["Ruta", "Nombre", "PIN", "Activo"], ["R-001", "Nombre de ejemplo", "482913", "SI"], ["R-002", "Otro repartidor", "751604", "SI"]]);
+    rep.getRange(1, 1, 3, 4).setValues([["Ruta", "Nombre", "RUT", "Activo"], ["R-001", "Nombre de ejemplo", "12.345.678-5", "SI"], ["R-002", "Otro repartidor", "11.111.111-1", "SI"]]);
   }
   rep.getRange(1, 5).setValue("ID (automático, no tocar)");
   rep.getRange(1, 1, 1, 5).setFontWeight("bold").setBackground("#e8eef8");
@@ -74,7 +74,7 @@ function datosPanel() {
   var rp = libro.getSheetByName("Repartidores");
   idsPersonas_(rp);
   if (rp.getLastRow() > 1) {
-    // El PIN nunca sale hacia el panel: solo el ID interno, la ruta, el nombre y si está activo.
+    // El RUT nunca sale hacia el panel: solo el ID interno, la ruta, el nombre y si está activo.
     rp.getRange(2, 1, rp.getLastRow() - 1, 5).getValues().forEach(function (v) {
       if (String(v[4]).trim()) reps.push({ c: String(v[4]).trim(), r: String(v[0]).trim(), n: String(v[1]), a: String(v[3]).trim().toUpperCase() === "SI" });
     });
@@ -100,8 +100,8 @@ function doPost(e) {
     var d = JSON.parse(e.postData.contents);
     var libro = SpreadsheetApp.getActiveSpreadsheet();
     var codigo = String(d.codigo || "").replace(/\s+/g, "").toUpperCase();
-    var pin = String(d.pin || "").trim();
-    // Máximo 10 intentos fallidos cada 10 minutos por ruta, para que nadie adivine un PIN.
+    var pin = rut_(d.rut);
+    // Máximo 10 intentos fallidos cada 10 minutos por ruta, para que nadie pruebe RUT ajenos.
     var cache = CacheService.getScriptCache(), kf = "f|" + codigo, fallos = Number(cache.get(kf)) || 0;
     if (fallos >= 10) return salida_({ ok: false, error: "intentos" });
     var persona = repartidor_(libro, codigo, pin);
@@ -162,8 +162,20 @@ function doPost(e) {
   }
 }
 
-/** Devuelve {id, nombre} si la ruta y el PIN coinciden con una fila activa; si no, null.
- *  La ruta no distingue mayúsculas ni espacios. Dos personas pueden tener la misma ruta (con distinto PIN).
+/** Normaliza un RUT chileno: sin puntos, guion ni espacios, K en mayúscula; "" si el dígito verificador no calza. */
+function rut_(t) {
+  var r = String(t || "").replace(/[^0-9kK]/g, "").toUpperCase();
+  if (r.length < 2 || r.length > 9) return "";
+  var c = r.slice(0, -1), dv = r.slice(-1);
+  if (!/^\d+$/.test(c)) return "";
+  var m = 2, suma = 0;
+  for (var i = c.length - 1; i >= 0; i--) { suma += Number(c.charAt(i)) * m; m = m === 7 ? 2 : m + 1; }
+  var e = 11 - (suma % 11), esp = e === 11 ? "0" : e === 10 ? "K" : String(e);
+  return dv === esp ? r : "";
+}
+
+/** Devuelve {id, nombre} si la ruta y el RUT coinciden con una fila activa; si no, null.
+ *  La ruta no distingue mayúsculas ni espacios. Dos personas pueden tener la misma ruta (con distinto RUT).
  *  Para bloquear a alguien: en la pestaña Repartidores, cambiar Activo a NO en su fila. */
 function repartidor_(libro, ruta, pin) {
   if (!ruta || !pin) return null;
@@ -174,8 +186,8 @@ function repartidor_(libro, ruta, pin) {
   var v = h.getRange(2, 1, h.getLastRow() - 1, 5).getValues(), res = null;
   for (var i = 0; i < v.length; i++) {
     if (String(v[i][0]).replace(/\s+/g, "").toUpperCase() !== buscada) continue;
-    if (String(v[i][2]).trim() !== pin) continue;
-    // Si el mismo PIN aparece en dos filas y una está en NO, queda bloqueado.
+    if (rut_(v[i][2]) !== pin) continue;
+    // Si el mismo RUT aparece en dos filas y una está en NO, queda bloqueado.
     if (String(v[i][3]).trim().toUpperCase() !== "SI") return null;
     res = { id: String(v[i][4]).trim(), nombre: String(v[i][1]) || String(v[i][0]) };
   }

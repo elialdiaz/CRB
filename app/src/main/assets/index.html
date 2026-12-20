@@ -89,7 +89,7 @@ button:disabled{opacity:.5}
   <div style="display:grid;gap:10px;margin-top:10px">
     <label>Mi nombre<input id="nombre" maxlength="40" autocomplete="name"></label>
     <label>Ruta (la entrega la empresa)<input id="codigo" maxlength="20" autocomplete="off" autocapitalize="characters"></label>
-    <label>PIN personal (lo entrega la empresa)<input id="pin" type="password" inputmode="numeric" maxlength="12" autocomplete="off"></label>
+    <label>Tu RUT (con dígito verificador)<input id="rut" type="text" inputmode="text" maxlength="12" autocomplete="off" placeholder="12.345.678-5"></label>
     <label id="envioBox">Dirección de envío de la empresa<input id="envio" inputmode="url" autocomplete="off"></label>
     <button type="button" id="probar">Probar conexión</button>
     <label>Sueldo base ($)<input id="base" type="number" inputmode="numeric" min="0"></label>
@@ -110,7 +110,10 @@ button:disabled{opacity:.5}
 <script>
 const $=id=>document.getElementById(id);
 const ENVIO_URL="";
-let cfg={nombre:"",codigo:"",pin:"",envio:"",base:550000,tope:100,tarifa:300};
+function rutLimpio(t){return String(t||"").replace(/[^0-9kK]/g,"").toUpperCase()}
+function rutValido(t){const r=rutLimpio(t);if(r.length<2||r.length>9)return false;const c=r.slice(0,-1),dv=r.slice(-1);if(!/^\d+$/.test(c))return false;let m=2,sum=0;for(let i=c.length-1;i>=0;i--){sum+=+c[i]*m;m=m===7?2:m+1}const e=11-sum%11;return dv===(e===11?"0":e===10?"K":String(e))}
+function rutFmt(t){const r=rutLimpio(t);if(r.length<2)return r;return r.slice(0,-1).replace(/\B(?=(\d{3})+(?!\d))/g,".")+"-"+r.slice(-1)}
+let cfg={nombre:"",codigo:"",rut:"",envio:"",base:550000,tope:100,tarifa:300};
 const MOT=[["NH","Nadie en casa"],["BA","Faltan datos para la entrega"],["CX","Sin acceso"],["CA","Oficina cerrada"],["PC","Problema de cobro"],["DI","Dirección inubicable"],["MR","Mal ruteo"],["RD","Rechazo de cliente"],["CM","Cambio de domicilio"]];
 let motState={};
 const motSum=o=>MOT.reduce((s,[k])=>s+n((o||{})[k]),0);
@@ -191,13 +194,13 @@ const dayRegs=f=>[...regs.values()].filter(r=>r.fecha===f).sort((a,b)=>a.id<b.id
 const dayHash=l=>JSON.stringify(l);
 const fmtTs=t=>{const d=new Date(t);return pad(d.getDate())+"/"+pad(d.getMonth()+1)+" "+pad(d.getHours())+":"+pad(d.getMinutes())};
 function estado(){const box=$("envioEstado");
-  box.textContent=(urlEnvio()&&cfg.codigo&&cfg.pin&&envioMsg)?envioMsg:"";repCard()}
+  box.textContent=(urlEnvio()&&cfg.codigo&&cfg.rut&&envioMsg)?envioMsg:"";repCard()}
 function repCard(){
   const f=$("repFecha").value,l=dayRegs(f),car=l.reduce((a,r)=>a+r.cargados,0),ent=l.reduce((a,r)=>a+r.entregados,0);
   $("repResumen").textContent=l.length?l.length+" carga(s) · Cargados "+car+" · Entregados "+ent+" · Devoluciones "+Math.max(0,car-ent):"Sin cargas anotadas ese día.";
-  const ok=urlEnvio()&&cfg.codigo&&cfg.pin,pend=outbox.some(o=>o.id===f),sent=sentLog[f],cambio=sent&&sent.h!==dayHash(l);
+  const ok=urlEnvio()&&cfg.codigo&&cfg.rut,pend=outbox.some(o=>o.id===f),sent=sentLog[f],cambio=sent&&sent.h!==dayHash(l);
   let msg="",label="Enviar reporte del día";
-  if(!ok)msg="Para enviar reportes escribe tu ruta y tu PIN en Mis datos y sueldo"+(ENVIO_URL?".":" y la dirección de envío.");
+  if(!ok)msg="Para enviar reportes escribe tu ruta y tu RUT en Mis datos y sueldo"+(ENVIO_URL?".":" y la dirección de envío.");
   else if(pend)msg=envioMsg||"En espera de internet. Se enviará solo.";
   else if(sent&&!cambio){msg="Reporte enviado el "+fmtTs(sent.ts)+".";label="Reenviar reporte"}
   else if(sent){msg="Cambiaste registros después de enviar ("+fmtTs(sent.ts)+"). Reenvía el reporte.";label="Reenviar reporte"}
@@ -207,14 +210,14 @@ function repCard(){
 function enviarReporte(){const f=$("repFecha").value;if(!f)return;
   outbox=outbox.filter(o=>o.id!==f);outbox.push({op:"reporte",id:f,fecha:f,regs:dayRegs(f)});saveOutbox();envioMsg="";repCard();sync()}
 async function llamar(cuerpo){const c=new AbortController(),t=setTimeout(()=>c.abort(),25000);
-  try{const r=await fetch(urlEnvio(),{method:"POST",headers:{"Content-Type":"text/plain;charset=utf-8"},body:JSON.stringify({codigo:cfg.codigo,pin:cfg.pin,...cuerpo}),signal:c.signal,redirect:"follow"});return await r.json()}finally{clearTimeout(t)}}
+  try{const r=await fetch(urlEnvio(),{method:"POST",headers:{"Content-Type":"text/plain;charset=utf-8"},body:JSON.stringify({codigo:cfg.codigo,rut:cfg.rut,...cuerpo}),signal:c.signal,redirect:"follow"});return await r.json()}finally{clearTimeout(t)}}
 async function sync(){
-  if(syncing||!urlEnvio()||!cfg.codigo||!cfg.pin||!outbox.length){estado();return}
+  if(syncing||!urlEnvio()||!cfg.codigo||!cfg.rut||!outbox.length){estado();return}
   syncing=true;envioMsg="";
   try{while(outbox.length){const o=outbox[0];
     const r=await llamar({accion:"reporte",fecha:o.fecha,registros:o.regs});
     if(r.ok){sentLog[o.fecha]={h:dayHash(o.regs),ts:Date.now()};lsSet("repartos-sent",sentLog);outbox.shift();saveOutbox();estado()}
-    else if(r.error==="codigo"){envioMsg="Tu ruta o tu PIN no son válidos, o tu acceso está desactivado. Pídele a la empresa que lo revise.";outbox=[];saveOutbox();break}
+    else if(r.error==="codigo"){envioMsg="Tu ruta o tu RUT no coinciden con los registrados, o tu acceso está desactivado. Pídele a la empresa que lo revise.";outbox=[];saveOutbox();break}
     else if(r.error==="intentos"){envioMsg="Demasiados intentos fallidos. Espera 10 minutos.";break}
     else if(r.error==="datos"){envioMsg="La empresa rechazó el reporte. Revisa los datos del día.";outbox.shift();saveOutbox()}
     else{envioMsg="La empresa no pudo recibir el reporte. Se reintentará.";break}}
@@ -258,12 +261,12 @@ function updDev(){const c=n($("cargados").value),e=n($("entregados").value);$("d
 $("cargados").oninput=$("entregados").oninput=updDev;$("form").addEventListener("reset",()=>{motState={};setTimeout(updDev)});
 updDev();
 $("envioBox").hidden=!!ENVIO_URL;
-for(const k of ["nombre","codigo","pin","envio","base","tope","tarifa"]){$(k).value=cfg[k]||"";$(k).onchange=()=>{const antes=cfg[k];cfg[k]=["nombre","codigo","pin","envio"].includes(k)?$(k).value.trim():n($(k).value);if(k==="codigo")cfg[k]=cfg[k].toUpperCase(),$(k).value=cfg[k];try{localStorage.setItem("repartos-cfg",JSON.stringify(cfg))}catch(e){}title();salary();if((k==="codigo"||k==="pin"||k==="envio")&&cfg[k]!==antes){if(k==="codigo"||k==="pin"){outbox=[];saveOutbox();sentLog={};lsSet("repartos-sent",sentLog)}envioMsg="";estado()}}}
+for(const k of ["nombre","codigo","rut","envio","base","tope","tarifa"]){$(k).value=cfg[k]||"";$(k).onchange=()=>{const antes=cfg[k];cfg[k]=["nombre","codigo","rut","envio"].includes(k)?(k==="rut"?rutFmt($(k).value):$(k).value.trim()):n($(k).value);if(k==="codigo")cfg[k]=cfg[k].toUpperCase(),$(k).value=cfg[k];if(k==="rut"){$(k).value=cfg[k];if(cfg[k]&&!rutValido(cfg[k])){$("aviso").textContent="Ese RUT no es válido. Revisa el número y el dígito verificador.";cfg[k]=""}}try{localStorage.setItem("repartos-cfg",JSON.stringify(cfg))}catch(e){}title();salary();if((k==="codigo"||k==="rut"||k==="envio")&&cfg[k]!==antes){if(k==="codigo"||k==="rut"){outbox=[];saveOutbox();sentLog={};lsSet("repartos-sent",sentLog)}envioMsg="";estado()}}}
 $("respaldo").onclick=()=>download("copia-repartos-"+ymd(new Date())+".json",JSON.stringify({cfg,regs:[...regs.values()]}),"application/json");
 $("probar").onclick=async()=>{
-  if(!urlEnvio()||!cfg.codigo||!cfg.pin){$("aviso").textContent="Falta tu ruta, tu PIN"+(ENVIO_URL?"":" o la dirección de envío")+".";return}
+  if(!urlEnvio()||!cfg.codigo||!cfg.rut){$("aviso").textContent="Falta tu ruta, tu RUT"+(ENVIO_URL?"":" o la dirección de envío")+".";return}
   $("aviso").textContent="Probando…";
-  try{const r=await llamar({accion:"probar"});$("aviso").textContent=r.ok?"Conexión lista. Registrado como "+r.nombre+".":r.error==="codigo"?"La ruta o el PIN no son válidos, o el acceso está desactivado.":r.error==="intentos"?"Demasiados intentos fallidos. Espera 10 minutos.":"La empresa respondió con un error."}
+  try{const r=await llamar({accion:"probar"});$("aviso").textContent=r.ok?"Conexión lista. Registrado como "+r.nombre+".":r.error==="codigo"?"La ruta o el RUT no coinciden con los registrados, o el acceso está desactivado.":r.error==="intentos"?"Demasiados intentos fallidos. Espera 10 minutos.":"La empresa respondió con un error."}
   catch(e){$("aviso").textContent="No hay conexión con la empresa. Revisa tu internet o la dirección de envío."}};
 $("restaurar").onclick=()=>$("archivo").click();
 $("archivo").onchange=async()=>{const f=$("archivo").files[0];if(!f)return;
