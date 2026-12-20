@@ -5,7 +5,7 @@
  */
 var SIGLAS = ["NH", "BA", "CX", "CA", "PC", "DI", "MR", "RD", "CM"];
 var ENCABEZADO = ["Enviado", "Ruta", "Repartidor", "ID", "Fecha", "Hora", "Día", "Transporte", "Ruta de la carga",
-  "Cargados", "Entregados", "Devoluciones"].concat(SIGLAS).concat(["Mes", "Clave"]);
+  "Cargados", "Entregados", "Devoluciones"].concat(SIGLAS).concat(["Mes", "Clave", "Persona"]);
 var DIAS = ["domingo", "lunes", "martes", "miércoles", "jueves", "viernes", "sábado"];
 var VEHICULOS = ["Furgón", "Moto", "Camioneta", "Auto"];
 
@@ -14,27 +14,29 @@ function configurar() {
   var reg = hoja_(libro, "Registros");
   reg.getRange(1, 1, 1, ENCABEZADO.length).setValues([ENCABEZADO]).setFontWeight("bold").setBackground("#e8eef8");
   reg.setFrozenRows(1);
-  [2, 4, 22, 23].forEach(function (c) { reg.getRange(1, c, reg.getMaxRows(), 1).setNumberFormat("@"); });
+  [2, 4, 22, 23, 24].forEach(function (c) { reg.getRange(1, c, reg.getMaxRows(), 1).setNumberFormat("@"); });
   reg.getRange(2, 5, reg.getMaxRows() - 1, 1).setNumberFormat("dd/mm/yyyy");
   reg.getRange(2, 1, reg.getMaxRows() - 1, 1).setNumberFormat("dd/mm/yyyy hh:mm");
 
   var rep = hoja_(libro, "Repartidores");
   if (rep.getLastRow() < 1) {
-    rep.getRange(1, 1, 3, 3).setValues([["Ruta", "Nombre", "Activo"], ["R-001", "Nombre de ejemplo", "SI"], ["R-002", "Otro repartidor", "SI"]]);
+    rep.getRange(1, 1, 3, 4).setValues([["Ruta", "Nombre", "PIN", "Activo"], ["R-001", "Nombre de ejemplo", "482913", "SI"], ["R-002", "Otro repartidor", "751604", "SI"]]);
   }
-  rep.getRange(1, 1, 1, 3).setFontWeight("bold").setBackground("#e8eef8");
-  rep.getRange(2, 1, rep.getMaxRows() - 1, 1).setNumberFormat("@");
+  rep.getRange(1, 5).setValue("ID (automático, no tocar)");
+  rep.getRange(1, 1, 1, 5).setFontWeight("bold").setBackground("#e8eef8");
+  [1, 3, 5].forEach(function (c) { rep.getRange(2, c, rep.getMaxRows() - 1, 1).setNumberFormat("@"); });
   rep.setFrozenRows(1);
-  rep.getRange(2, 3, rep.getMaxRows() - 1, 1).setDataValidation(
+  rep.getRange(2, 4, rep.getMaxRows() - 1, 1).setDataValidation(
     SpreadsheetApp.newDataValidation().requireValueInList(["SI", "NO"], true).build());
+  idsPersonas_(rep);
 
   var rpt = hoja_(libro, "Reportes");
-  rpt.getRange(1, 1, 1, 9).setValues([["Enviado", "Ruta", "Repartidor", "Fecha", "Cargas", "Cargados", "Entregados", "Devoluciones", "Clave"]]).setFontWeight("bold").setBackground("#e8eef8");
+  rpt.getRange(1, 1, 1, 10).setValues([["Enviado", "Ruta", "Repartidor", "Fecha", "Cargas", "Cargados", "Entregados", "Devoluciones", "Clave", "Persona"]]).setFontWeight("bold").setBackground("#e8eef8");
   rpt.setFrozenRows(1);
   rpt.getRange(2, 1, rpt.getMaxRows() - 1, 1).setNumberFormat("dd/mm/yyyy hh:mm");
   rpt.getRange(2, 4, rpt.getMaxRows() - 1, 1).setNumberFormat("dd/mm/yyyy");
   rpt.getRange(2, 2, rpt.getMaxRows() - 1, 1).setNumberFormat("@");
-  rpt.getRange(2, 9, rpt.getMaxRows() - 1, 1).setNumberFormat("@");
+  rpt.getRange(2, 9, rpt.getMaxRows() - 1, 2).setNumberFormat("@");
 
   var sumas = "count(D), sum(J), sum(K), sum(L) ";
   var etiquetas = "count(D) 'Cargas', sum(J) 'Cargados', sum(K) 'Entregados', sum(L) 'Devoluciones'";
@@ -63,22 +65,24 @@ function datosPanel() {
   var desdeTxt = Utilities.formatDate(desde, tz, "yyyy-MM-dd");
   var reg = libro.getSheetByName("Registros"), regs = [], reps = [], reportes = [];
   if (reg.getLastRow() > 1) {
-    reg.getRange(2, 1, reg.getLastRow() - 1, 21).getValues().forEach(function (v) {
+    reg.getRange(2, 1, reg.getLastRow() - 1, 24).getValues().forEach(function (v) {
       var f = fechaTxt_(v[4]);
       if (!f || f < desdeTxt) return;
-      regs.push({ f: f, c: String(v[1]), n: String(v[2]), h: String(v[5]), v: v[7], r: String(v[8]), ca: +v[9] || 0, en: +v[10] || 0, dv: +v[11] || 0, m: v.slice(12, 21).map(function (x) { return +x || 0; }) });
+      regs.push({ f: f, c: String(v[23] || v[1]), ru: String(v[1]), n: String(v[2]), h: String(v[5]), v: v[7], r: String(v[8]), ca: +v[9] || 0, en: +v[10] || 0, dv: +v[11] || 0, m: v.slice(12, 21).map(function (x) { return +x || 0; }) });
     });
   }
   var rp = libro.getSheetByName("Repartidores");
+  idsPersonas_(rp);
   if (rp.getLastRow() > 1) {
-    rp.getRange(2, 1, rp.getLastRow() - 1, 3).getValues().forEach(function (v) {
-      if (String(v[0]).trim()) reps.push({ c: String(v[0]).trim(), n: String(v[1]), a: String(v[2]).trim().toUpperCase() === "SI" });
+    // El PIN nunca sale hacia el panel: solo el ID interno, la ruta, el nombre y si está activo.
+    rp.getRange(2, 1, rp.getLastRow() - 1, 5).getValues().forEach(function (v) {
+      if (String(v[4]).trim()) reps.push({ c: String(v[4]).trim(), r: String(v[0]).trim(), n: String(v[1]), a: String(v[3]).trim().toUpperCase() === "SI" });
     });
   }
   var rr = libro.getSheetByName("Reportes");
   if (rr && rr.getLastRow() > 1) {
-    rr.getRange(2, 1, rr.getLastRow() - 1, 4).getValues().forEach(function (v) {
-      reportes.push({ t: Utilities.formatDate(new Date(v[0]), tz, "dd/MM HH:mm"), c: String(v[1]), f: fechaTxt_(v[3]) });
+    rr.getRange(2, 1, rr.getLastRow() - 1, 10).getValues().forEach(function (v) {
+      reportes.push({ t: Utilities.formatDate(new Date(v[0]), tz, "dd/MM HH:mm"), c: String(v[9] || v[1]), f: fechaTxt_(v[3]) });
     });
   }
   return { hoy: Utilities.formatDate(new Date(), tz, "yyyy-MM-dd"), siglas: SIGLAS, repartidores: reps, registros: regs, reportes: reportes };
@@ -96,8 +100,17 @@ function doPost(e) {
     var d = JSON.parse(e.postData.contents);
     var libro = SpreadsheetApp.getActiveSpreadsheet();
     var codigo = String(d.codigo || "").replace(/\s+/g, "").toUpperCase();
-    var nombre = repartidor_(libro, codigo);
-    if (!nombre) { if (codigo) bloqueo_(libro, codigo); return salida_({ ok: false, error: "codigo" }); }
+    var pin = String(d.pin || "").trim();
+    // Máximo 10 intentos fallidos cada 10 minutos por ruta, para que nadie adivine un PIN.
+    var cache = CacheService.getScriptCache(), kf = "f|" + codigo, fallos = Number(cache.get(kf)) || 0;
+    if (fallos >= 10) return salida_({ ok: false, error: "intentos" });
+    var persona = repartidor_(libro, codigo, pin);
+    if (!persona) {
+      if (codigo) { bloqueo_(libro, codigo); cache.put(kf, String(fallos + 1), 600); }
+      return salida_({ ok: false, error: "codigo" });
+    }
+    if (fallos) cache.remove(kf);
+    var nombre = persona.nombre, pid = persona.id;
     if (d.accion === "probar") return salida_({ ok: true, nombre: nombre });
     if (d.accion !== "reporte") return salida_({ ok: false, error: "accion" });
 
@@ -106,7 +119,7 @@ function doPost(e) {
     if (!p || !Array.isArray(lista) || lista.length > 300) return salida_({ ok: false, error: "datos" });
     var f = new Date(+p[1], +p[2] - 1, +p[3]);
     var n = function (v) { v = Math.round(Number(v) || 0); return v < 0 ? 0 : v; };
-    var ahora = new Date(), lineas = [], tc = 0, te = 0, ids = {}, clave = codigo + "|" + fecha;
+    var ahora = new Date(), lineas = [], tc = 0, te = 0, ids = {}, clave = pid + "|" + fecha;
     for (var i = 0; i < lista.length; i++) {
       var r = lista[i];
       if (!r || String(r.fecha) !== fecha || VEHICULOS.indexOf(r.veh) < 0 || !r.id) return salida_({ ok: false, error: "datos" });
@@ -114,32 +127,33 @@ function doPost(e) {
       tc += ca; te += en; ids[String(r.id)] = true;
       lineas.push([ahora, codigo, nombre, String(r.id), f, String(r.hora || ""), DIAS[f.getDay()], r.veh,
         String(r.ruta || "").slice(0, 80), ca, en, Math.max(0, ca - en)]
-        .concat(SIGLAS.map(function (s) { return n((r.mot || {})[s]); })).concat([p[1] + "-" + p[2], clave]));
+        .concat(SIGLAS.map(function (s) { return n((r.mot || {})[s]); })).concat([p[1] + "-" + p[2], clave, pid]));
     }
 
-    // Un reenvío reemplaza el reporte del día: se borran las filas anteriores de esa ruta y fecha
+    // Un reenvío reemplaza el reporte del día: se borran las filas anteriores de esa persona y fecha
     // (por la clave de texto, por la fecha leída o por el ID de cada carga) y se escriben de nuevo.
+    // Se compara por persona, no por ruta: dos personas pueden haber tenido la misma ruta.
     var reg = libro.getSheetByName("Registros"), ultima = reg.getLastRow();
     if (ultima >= 2) {
-      var v = reg.getRange(2, 1, ultima - 1, 23).getValues();
+      var v = reg.getRange(2, 1, ultima - 1, 24).getValues();
       for (var j = v.length - 1; j >= 0; j--) {
-        var mismaRuta = String(v[j][1]) === codigo;
-        if (mismaRuta && (String(v[j][22]) === clave || fechaTxt_(v[j][4]) === fecha || ids[String(v[j][3])])) reg.deleteRow(j + 2);
+        var mismaPersona = String(v[j][23]) === pid;
+        if (mismaPersona && (String(v[j][22]) === clave || fechaTxt_(v[j][4]) === fecha || ids[String(v[j][3])])) reg.deleteRow(j + 2);
       }
     }
     if (lineas.length) reg.getRange(Math.max(reg.getLastRow(), 1) + 1, 1, lineas.length, lineas[0].length).setValues(lineas);
 
     var rep = libro.getSheetByName("Reportes"), fila = 0, ur = rep.getLastRow();
     if (ur >= 2) {
-      var w = rep.getRange(2, 1, ur - 1, 9).getValues();
+      var w = rep.getRange(2, 1, ur - 1, 10).getValues();
       for (var k = w.length - 1; k >= 0; k--) {
-        if (String(w[k][1]) === codigo && (String(w[k][8]) === clave || fechaTxt_(w[k][3]) === fecha)) {
+        if (String(w[k][9]) === pid && (String(w[k][8]) === clave || fechaTxt_(w[k][3]) === fecha)) {
           if (fila) rep.deleteRow(k + 2); else fila = k + 2;
         }
       }
     }
     if (!fila) fila = Math.max(ur, 1) + 1;
-    rep.getRange(fila, 1, 1, 9).setValues([[ahora, codigo, nombre, f, lineas.length, tc, te, Math.max(0, tc - te), clave]]);
+    rep.getRange(fila, 1, 1, 10).setValues([[ahora, codigo, nombre, f, lineas.length, tc, te, Math.max(0, tc - te), clave, pid]]);
     return salida_({ ok: true });
   } catch (err) {
     return salida_({ ok: false, error: "servidor" });
@@ -148,21 +162,40 @@ function doPost(e) {
   }
 }
 
-/** Devuelve el nombre si la ruta existe y está activa. Sin distinguir mayúsculas ni espacios.
- *  Para bloquear a alguien: en la pestaña Repartidores, cambiar Activo a NO. */
-function repartidor_(libro, codigo) {
-  if (!codigo) return null;
+/** Devuelve {id, nombre} si la ruta y el PIN coinciden con una fila activa; si no, null.
+ *  La ruta no distingue mayúsculas ni espacios. Dos personas pueden tener la misma ruta (con distinto PIN).
+ *  Para bloquear a alguien: en la pestaña Repartidores, cambiar Activo a NO en su fila. */
+function repartidor_(libro, ruta, pin) {
+  if (!ruta || !pin) return null;
   var h = libro.getSheetByName("Repartidores");
   if (!h || h.getLastRow() < 2) return null;
-  var buscado = String(codigo).replace(/\s+/g, "").toUpperCase();
-  var v = h.getRange(2, 1, h.getLastRow() - 1, 3).getValues(), nombre = null;
+  idsPersonas_(h);
+  var buscada = String(ruta).replace(/\s+/g, "").toUpperCase();
+  var v = h.getRange(2, 1, h.getLastRow() - 1, 5).getValues(), res = null;
   for (var i = 0; i < v.length; i++) {
-    if (String(v[i][0]).replace(/\s+/g, "").toUpperCase() !== buscado) continue;
-    // Si la ruta aparece más de una vez, basta que una fila esté en NO para bloquearla.
-    if (String(v[i][2]).trim().toUpperCase() !== "SI") return null;
-    nombre = String(v[i][1]) || String(v[i][0]);
+    if (String(v[i][0]).replace(/\s+/g, "").toUpperCase() !== buscada) continue;
+    if (String(v[i][2]).trim() !== pin) continue;
+    // Si el mismo PIN aparece en dos filas y una está en NO, queda bloqueado.
+    if (String(v[i][3]).trim().toUpperCase() !== "SI") return null;
+    res = { id: String(v[i][4]).trim(), nombre: String(v[i][1]) || String(v[i][0]) };
   }
-  return nombre;
+  return res;
+}
+
+/** Asigna un ID interno (P-001, P-002...) a cada fila de Repartidores que no lo tenga. */
+function idsPersonas_(h) {
+  var ultima = h.getLastRow();
+  if (ultima < 2) return;
+  var v = h.getRange(2, 1, ultima - 1, 5).getValues(), mayor = 0, huecos = [];
+  for (var i = 0; i < v.length; i++) {
+    var id = String(v[i][4]).trim(), m = /^P-(\d+)$/.exec(id);
+    if (m) mayor = Math.max(mayor, +m[1]);
+    else if (!id && (String(v[i][0]).trim() || String(v[i][1]).trim())) huecos.push(i);
+  }
+  huecos.forEach(function (i) {
+    mayor++;
+    h.getRange(i + 2, 5, 1, 1).setValues([["P-" + ("000" + mayor).slice(-3)]]);
+  });
 }
 
 /** Anota los intentos rechazados en la pestaña Bloqueos, para ver quién sigue intentando enviar. */

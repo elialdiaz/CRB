@@ -54,7 +54,9 @@ var DIAS=["domingo","lunes","martes","miércoles","jueves","viernes","sábado"];
 function dia(f){var p=f.split("-");return DIAS[new Date(+p[0],+p[1]-1,+p[2]).getDay()]}
 function suma(l){var t={n:l.length,ca:0,en:0,dv:0,m:[0,0,0,0,0,0,0,0,0]};l.forEach(function(r){t.ca+=r.ca;t.en+=r.en;t.dv+=r.dv;r.m.forEach(function(x,i){t.m[i]+=x})});return t}
 function agrupa(l,k){var o={};l.forEach(function(r){(o[r[k]]=o[r[k]]||[]).push(r)});return o}
-function nombreDe(c){var r=D.repartidores.filter(function(x){return x.c===c})[0];return r?r.n:c}
+function persona(c){var r=D.repartidores.filter(function(x){return x.c===c})[0];if(r)return r;var g=D.registros.filter(function(x){return x.c===c})[0];return g?{n:g.n,r:g.ru}:{n:c,r:""}}
+function nombreDe(c){return persona(c).n}
+function etq(c){var p=persona(c);return p.n+(p.r?" ("+p.r+")":"")}
 function stats(t){var d=el("div","stats");[["Cargas",t.n],["Cargados",t.ca],["Entregados",t.en],["Devoluciones",t.dv],["% entregado",pct(t.en,t.ca)]].forEach(function(x){var s=el("div","stat");s.append(el("span","mut",x[0]),el("b",null,typeof x[1]==="number"?nf(x[1]):x[1]));d.append(s)});return d}
 function tabla(enc,filas,totalIdx){var w=el("div","scroll"),t=el("table"),h=el("tr");enc.forEach(function(x,i){var th=el("th",i===0?"l":"",x);h.append(th)});var th=el("thead");th.append(h);t.append(th);var tb=el("tbody");
   filas.forEach(function(f,ri){var tr=el("tr",ri===totalIdx?"total":"");f.forEach(function(c){var td=el("td");if(c&&c.nodeType)td.append(c);else td.textContent=c;tr.append(td)});tb.append(tr)});t.append(tb);w.append(t);return w}
@@ -75,12 +77,12 @@ function vDia(){var v=el("div");v.style.display="grid";v.style.gap="14px";
   var enviaron=cods.filter(function(c){return rep[c]}).length;
   var c1=el("div","card");c1.append(el("h2",null,cap(dia(sel.fecha))+" "+fmtF(sel.fecha)),stats(suma(l)),el("div","mut",enviaron+" de "+cods.length+" conductores enviaron su reporte."));v.append(c1);
   var c2=el("div","card");c2.append(el("h2",null,"Por conductor"));
-  var filas=cods.map(function(c){var t=suma(g[c]||[]);return [nombreDe(c)+" ("+c+")",estado(rep[c]?"Enviado "+rep[c]:"Sin reporte",!!rep[c]),t.n,t.ca,t.en,t.dv,pct(t.en,t.ca)]});
+  var filas=cods.map(function(c){var t=suma(g[c]||[]);return [etq(c),estado(rep[c]?"Enviado "+rep[c]:"Sin reporte",!!rep[c]),t.n,t.ca,t.en,t.dv,pct(t.en,t.ca)]});
   var T=suma(l);filas.push(["Total","",T.n,T.ca,T.en,T.dv,pct(T.en,T.ca)]);
   c2.append(tabla(["Conductor","Reporte","Cargas","Cargados","Entregados","Devoluciones","% entregado"],filas,filas.length-1));v.append(c2);
   v.append(motivos(T));
   var det=el("div","card");det.append(el("h2",null,"Detalle de cargas"));
-  det.append(l.length?tabla(["Conductor","Hora","Vehículo","Ruta","Cargados","Entregados","Devoluciones"],l.slice().sort(function(a,b){return a.c<b.c?-1:a.c>b.c?1:a.h<b.h?-1:1}).map(function(r){return [r.n+" ("+r.c+")",r.h,r.v,r.r||"–",r.ca,r.en,r.dv]})):el("div","mut","Sin cargas este día."));
+  det.append(l.length?tabla(["Conductor","Hora","Vehículo","Ruta","Cargados","Entregados","Devoluciones"],l.slice().sort(function(a,b){return a.c<b.c?-1:a.c>b.c?1:a.h<b.h?-1:1}).map(function(r){return [etq(r.c),r.h,r.v,r.r||"–",r.ca,r.en,r.dv]})):el("div","mut","Sin cargas este día."));
   v.append(det);return v}
 function cap(s){return s.charAt(0).toUpperCase()+s.slice(1)}
 
@@ -88,7 +90,7 @@ function vMes(){var v=el("div");v.style.display="grid";v.style.gap="14px";
   var l=D.registros.filter(function(r){return r.f.slice(0,7)===sel.mes}),T=suma(l);
   var c1=el("div","card");c1.append(el("h2",null,cap(mesTxt(sel.mes))),stats(T));v.append(c1);
   var g=agrupa(l,"c"),c2=el("div","card");c2.append(el("h2",null,"Por conductor"));
-  var f2=Object.keys(g).sort(function(a,b){return suma(g[b]).en-suma(g[a]).en}).map(function(c){var t=suma(g[c]),dias=Object.keys(agrupa(g[c],"f")).length;return [nombreDe(c)+" ("+c+")",dias,t.n,t.ca,t.en,t.dv,pct(t.en,t.ca)]});
+  var f2=Object.keys(g).sort(function(a,b){return suma(g[b]).en-suma(g[a]).en}).map(function(c){var t=suma(g[c]),dias=Object.keys(agrupa(g[c],"f")).length;return [etq(c),dias,t.n,t.ca,t.en,t.dv,pct(t.en,t.ca)]});
   f2.push(["Total","",T.n,T.ca,T.en,T.dv,pct(T.en,T.ca)]);
   c2.append(tabla(["Conductor","Días trabajados","Cargas","Cargados","Entregados","Devoluciones","% entregado"],f2,f2.length-1));v.append(c2);
   var gd=agrupa(l,"f"),c3=el("div","card");c3.append(el("h2",null,"Por día"));
@@ -98,7 +100,7 @@ function vMes(){var v=el("div");v.style.display="grid";v.style.gap="14px";
 
 function vCond(){var v=el("div");v.style.display="grid";v.style.gap="14px";
   var l=D.registros.filter(function(r){return r.c===sel.cond&&(!sel.mesC||r.f.slice(0,7)===sel.mesC)}),T=suma(l);
-  var c1=el("div","card");c1.append(el("h2",null,nombreDe(sel.cond)+" ("+sel.cond+") · "+(sel.mesC?cap(mesTxt(sel.mesC)):"Todos los meses")),stats(T));v.append(c1);
+  var c1=el("div","card");c1.append(el("h2",null,etq(sel.cond)+" · "+(sel.mesC?cap(mesTxt(sel.mesC)):"Todos los meses")),stats(T));v.append(c1);
   var gd=agrupa(l,"f"),c2=el("div","card");c2.append(el("h2",null,"Por día"));
   var rep={};D.reportes.forEach(function(r){if(r.c===sel.cond)rep[r.f]=r.t});
   var f=Object.keys(gd).sort().reverse().map(function(d){var t=suma(gd[d]);return [fmtF(d)+" "+dia(d).slice(0,3),estado(rep[d]?"Enviado "+rep[d]:"Sin reporte",!!rep[d]),t.n,t.ca,t.en,t.dv,pct(t.en,t.ca)]});
@@ -111,7 +113,7 @@ function dibuja(){
   var f=document.getElementById("filtros");f.replaceChildren();
   if(tab==="dia"){var i=el("input");i.type="date";i.value=sel.fecha;i.onchange=function(){if(i.value){sel.fecha=i.value;dibuja()}};f.append(filtro("Fecha",i))}
   else{var s=el("select");opts(s,tab==="mes"?meses():[""].concat(meses()),tab==="mes"?sel.mes:sel.mesC,function(m){return m?cap(mesTxt(m)):"Todos los meses"});s.onchange=function(){if(tab==="mes")sel.mes=s.value;else sel.mesC=s.value;dibuja()};f.append(filtro("Mes",s));
-    if(tab==="cond"){var cs=el("select"),vals=D.repartidores.map(function(r){return r.c});D.registros.forEach(function(r){if(vals.indexOf(r.c)<0)vals.push(r.c)});opts(cs,vals,sel.cond,function(c){return nombreDe(c)+" ("+c+")"});cs.onchange=function(){sel.cond=cs.value;dibuja()};f.append(filtro("Conductor",cs))}}
+    if(tab==="cond"){var cs=el("select"),vals=D.repartidores.map(function(r){return r.c});D.registros.forEach(function(r){if(vals.indexOf(r.c)<0)vals.push(r.c)});opts(cs,vals,sel.cond,function(c){return etq(c)});cs.onchange=function(){sel.cond=cs.value;dibuja()};f.append(filtro("Conductor",cs))}}
   var out=document.getElementById("vista");out.replaceChildren(tab==="dia"?vDia():tab==="mes"?vMes():(sel.cond?vCond():el("div","card msg","Aún no hay conductores registrados.")))}
 function iniciar(d){D=d;if(!sel.fecha){sel.fecha=D.hoy;sel.mes=D.hoy.slice(0,7);sel.cond=D.repartidores.length?D.repartidores[0].c:""}
   document.getElementById("act").textContent="Actualizado "+new Date().toLocaleTimeString("es-CL",{hour:"2-digit",minute:"2-digit"});dibuja()}
