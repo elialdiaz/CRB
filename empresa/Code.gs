@@ -95,9 +95,9 @@ function doPost(e) {
     lock.waitLock(20000);
     var d = JSON.parse(e.postData.contents);
     var libro = SpreadsheetApp.getActiveSpreadsheet();
-    var codigo = String(d.codigo || "").trim();
+    var codigo = String(d.codigo || "").replace(/\s+/g, "").toUpperCase();
     var nombre = repartidor_(libro, codigo);
-    if (!nombre) return salida_({ ok: false, error: "codigo" });
+    if (!nombre) { if (codigo) bloqueo_(libro, codigo); return salida_({ ok: false, error: "codigo" }); }
     if (d.accion === "probar") return salida_({ ok: true, nombre: nombre });
     if (d.accion !== "reporte") return salida_({ ok: false, error: "accion" });
 
@@ -148,15 +148,35 @@ function doPost(e) {
   }
 }
 
+/** Devuelve el nombre si la ruta existe y está activa. Sin distinguir mayúsculas ni espacios.
+ *  Para bloquear a alguien: en la pestaña Repartidores, cambiar Activo a NO. */
 function repartidor_(libro, codigo) {
   if (!codigo) return null;
   var h = libro.getSheetByName("Repartidores");
   if (!h || h.getLastRow() < 2) return null;
-  var v = h.getRange(2, 1, h.getLastRow() - 1, 3).getValues();
+  var buscado = String(codigo).replace(/\s+/g, "").toUpperCase();
+  var v = h.getRange(2, 1, h.getLastRow() - 1, 3).getValues(), nombre = null;
   for (var i = 0; i < v.length; i++) {
-    if (String(v[i][0]).trim() === codigo && String(v[i][2]).trim().toUpperCase() === "SI") return String(v[i][1]) || codigo;
+    if (String(v[i][0]).replace(/\s+/g, "").toUpperCase() !== buscado) continue;
+    // Si la ruta aparece más de una vez, basta que una fila esté en NO para bloquearla.
+    if (String(v[i][2]).trim().toUpperCase() !== "SI") return null;
+    nombre = String(v[i][1]) || String(v[i][0]);
   }
-  return null;
+  return nombre;
+}
+
+/** Anota los intentos rechazados en la pestaña Bloqueos, para ver quién sigue intentando enviar. */
+function bloqueo_(libro, codigo) {
+  try {
+    var h = libro.getSheetByName("Bloqueos") || libro.insertSheet("Bloqueos");
+    if (h.getLastRow() < 1) {
+      h.getRange(1, 1, 1, 2).setValues([["Fecha y hora", "Ruta que intentó enviar"]]).setFontWeight("bold").setBackground("#e8eef8");
+      h.setFrozenRows(1);
+    }
+    var ultima = h.getLastRow();
+    if (ultima > 5000) h.deleteRows(2, ultima - 4000);
+    h.getRange(h.getLastRow() + 1, 1, 1, 2).setValues([[new Date(), "'" + String(codigo).slice(0, 40)]]);
+  } catch (e) {}
 }
 
 function salida_(o) { return ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON); }

@@ -35,8 +35,22 @@ En la pestaña **Repartidores** escribe una fila por persona:
 | R-001 | Ana Pérez | SI |
 
 - La ruta es lo único que identifica al repartidor, así que no se puede repetir. Puede ser el nombre que ya usan (por ejemplo `R-001` o `RUTA12`).
-- Para dar de baja a alguien, cambia **Activo** a NO. Sus datos anteriores se conservan, pero la app deja de enviar.
+- Para dar de baja a alguien, cambia **Activo** a NO (ver "Dar de baja a un repartidor").
 - Cada repartidor escribe su ruta en la app, en **Mis datos y sueldo**.
+
+## Dar de baja a un repartidor (bloqueo)
+1. En la pestaña **Repartidores**, busca su fila y cambia **Activo** de SI a **NO**. Rige de inmediato, sin tocar nada más.
+2. Desde ese momento, la hoja rechaza todo lo que esa ruta intente enviar. La app le avisa "tu ruta no es válida o está desactivada".
+3. Sus datos anteriores se conservan en **Registros** y **Reportes**, y siguen apareciendo en el panel.
+4. Los intentos rechazados quedan anotados en la pestaña **Bloqueos**, con fecha y hora, para ver si alguien sigue intentando.
+5. Para volver a dar acceso, cambia **Activo** a SI.
+
+Qué tener en cuenta:
+- El bloqueo corta el **envío**. La app seguirá funcionando en el teléfono de esa persona, con sus propios datos, pero ya no llegará nada a la empresa.
+- Mayúsculas, minúsculas y espacios no importan: `ruta12`, `RUTA12` y ` Ruta 12 ` son la misma ruta.
+- Si una ruta aparece repetida en la lista y una de las filas está en NO, queda bloqueada.
+- El bloqueo **no cierra el acceso al panel**. Quien tenga guardada la URL del panel puede seguir viéndolo. Si necesitas cortarlo, crea una **Nueva implementación** en Apps Script (cambia la URL) y entrega la nueva solo a quien corresponda; los teléfonos tendrán que actualizar la dirección de envío en **Mis datos y sueldo**.
+- Cada ruta debe ser de una sola persona. Si dos comparten ruta, bloquear a una bloquea a la otra.
 
 ## 5. Cómo envía el repartidor
 Al terminar su jornada, el repartidor toca **Enviar reporte del día** en la app. Si no hay internet, el reporte queda en espera y se envía solo cuando vuelve la conexión. Si corrige algo después, puede **reenviar**: el nuevo reporte reemplaza al anterior de ese día, sin duplicar datos.
@@ -50,6 +64,7 @@ Al terminar su jornada, el repartidor toca **Enviar reporte del día** en la app
 **Hoja de Google** (para exportar o hacer cuentas propias):
 - **Registros:** una fila por carga, con todos los datos.
 - **Reportes:** quién envió su reporte y cuándo.
+- **Bloqueos:** intentos de envío rechazados.
 - **Diario**, **Mensual**, **Por repartidor** y **Motivos:** totales calculados solos. Los motivos son NH, BA, CX, CA, PC, DI, MR, RD y CM.
 
 El panel y la hoja se abren desde el computador o desde el celular. No modifiques las pestañas de resultados ni los encabezados de **Registros**.
