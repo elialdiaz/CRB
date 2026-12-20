@@ -5,7 +5,7 @@
  */
 var SIGLAS = ["NH", "BA", "CX", "CA", "PC", "DI", "MR", "RD", "CM"];
 var ENCABEZADO = ["Enviado", "Ruta", "Repartidor", "ID", "Fecha", "Hora", "Día", "Transporte", "Ruta de la carga",
-  "Cargados", "Entregados", "Devoluciones"].concat(SIGLAS).concat(["Mes"]);
+  "Cargados", "Entregados", "Devoluciones"].concat(SIGLAS).concat(["Mes", "Clave"]);
 var DIAS = ["domingo", "lunes", "martes", "miércoles", "jueves", "viernes", "sábado"];
 var VEHICULOS = ["Furgón", "Moto", "Camioneta", "Auto"];
 
@@ -14,7 +14,7 @@ function configurar() {
   var reg = hoja_(libro, "Registros");
   reg.getRange(1, 1, 1, ENCABEZADO.length).setValues([ENCABEZADO]).setFontWeight("bold").setBackground("#e8eef8");
   reg.setFrozenRows(1);
-  [2, 4, 22].forEach(function (c) { reg.getRange(1, c, reg.getMaxRows(), 1).setNumberFormat("@"); });
+  [2, 4, 22, 23].forEach(function (c) { reg.getRange(1, c, reg.getMaxRows(), 1).setNumberFormat("@"); });
   reg.getRange(2, 5, reg.getMaxRows() - 1, 1).setNumberFormat("dd/mm/yyyy");
   reg.getRange(2, 1, reg.getMaxRows() - 1, 1).setNumberFormat("dd/mm/yyyy hh:mm");
 
@@ -29,11 +29,12 @@ function configurar() {
     SpreadsheetApp.newDataValidation().requireValueInList(["SI", "NO"], true).build());
 
   var rpt = hoja_(libro, "Reportes");
-  rpt.getRange(1, 1, 1, 8).setValues([["Enviado", "Ruta", "Repartidor", "Fecha", "Cargas", "Cargados", "Entregados", "Devoluciones"]]).setFontWeight("bold").setBackground("#e8eef8");
+  rpt.getRange(1, 1, 1, 9).setValues([["Enviado", "Ruta", "Repartidor", "Fecha", "Cargas", "Cargados", "Entregados", "Devoluciones", "Clave"]]).setFontWeight("bold").setBackground("#e8eef8");
   rpt.setFrozenRows(1);
   rpt.getRange(2, 1, rpt.getMaxRows() - 1, 1).setNumberFormat("dd/mm/yyyy hh:mm");
   rpt.getRange(2, 4, rpt.getMaxRows() - 1, 1).setNumberFormat("dd/mm/yyyy");
   rpt.getRange(2, 2, rpt.getMaxRows() - 1, 1).setNumberFormat("@");
+  rpt.getRange(2, 9, rpt.getMaxRows() - 1, 1).setNumberFormat("@");
 
   var sumas = "count(D), sum(J), sum(K), sum(L) ";
   var etiquetas = "count(D) 'Cargas', sum(J) 'Cargados', sum(K) 'Entregados', sum(L) 'Devoluciones'";
@@ -105,33 +106,40 @@ function doPost(e) {
     if (!p || !Array.isArray(lista) || lista.length > 300) return salida_({ ok: false, error: "datos" });
     var f = new Date(+p[1], +p[2] - 1, +p[3]);
     var n = function (v) { v = Math.round(Number(v) || 0); return v < 0 ? 0 : v; };
-    var ahora = new Date(), lineas = [], tc = 0, te = 0;
+    var ahora = new Date(), lineas = [], tc = 0, te = 0, ids = {}, clave = codigo + "|" + fecha;
     for (var i = 0; i < lista.length; i++) {
       var r = lista[i];
       if (!r || String(r.fecha) !== fecha || VEHICULOS.indexOf(r.veh) < 0 || !r.id) return salida_({ ok: false, error: "datos" });
       var ca = n(r.cargados), en = n(r.entregados);
-      tc += ca; te += en;
+      tc += ca; te += en; ids[String(r.id)] = true;
       lineas.push([ahora, codigo, nombre, String(r.id), f, String(r.hora || ""), DIAS[f.getDay()], r.veh,
         String(r.ruta || "").slice(0, 80), ca, en, Math.max(0, ca - en)]
-        .concat(SIGLAS.map(function (s) { return n((r.mot || {})[s]); })).concat([p[1] + "-" + p[2]]));
+        .concat(SIGLAS.map(function (s) { return n((r.mot || {})[s]); })).concat([p[1] + "-" + p[2], clave]));
     }
 
+    // Un reenvío reemplaza el reporte del día: se borran las filas anteriores de esa ruta y fecha
+    // (por la clave de texto, por la fecha leída o por el ID de cada carga) y se escriben de nuevo.
     var reg = libro.getSheetByName("Registros"), ultima = reg.getLastRow();
     if (ultima >= 2) {
-      var v = reg.getRange(2, 1, ultima - 1, 5).getValues();
+      var v = reg.getRange(2, 1, ultima - 1, 23).getValues();
       for (var j = v.length - 1; j >= 0; j--) {
-        if (String(v[j][1]) === codigo && fechaTxt_(v[j][4]) === fecha) reg.deleteRow(j + 2);
+        var mismaRuta = String(v[j][1]) === codigo;
+        if (mismaRuta && (String(v[j][22]) === clave || fechaTxt_(v[j][4]) === fecha || ids[String(v[j][3])])) reg.deleteRow(j + 2);
       }
     }
     if (lineas.length) reg.getRange(Math.max(reg.getLastRow(), 1) + 1, 1, lineas.length, lineas[0].length).setValues(lineas);
 
     var rep = libro.getSheetByName("Reportes"), fila = 0, ur = rep.getLastRow();
     if (ur >= 2) {
-      var w = rep.getRange(2, 1, ur - 1, 4).getValues();
-      for (var k = 0; k < w.length; k++) if (String(w[k][1]) === codigo && fechaTxt_(w[k][3]) === fecha) { fila = k + 2; break; }
+      var w = rep.getRange(2, 1, ur - 1, 9).getValues();
+      for (var k = w.length - 1; k >= 0; k--) {
+        if (String(w[k][1]) === codigo && (String(w[k][8]) === clave || fechaTxt_(w[k][3]) === fecha)) {
+          if (fila) rep.deleteRow(k + 2); else fila = k + 2;
+        }
+      }
     }
     if (!fila) fila = Math.max(ur, 1) + 1;
-    rep.getRange(fila, 1, 1, 8).setValues([[ahora, codigo, nombre, f, lineas.length, tc, te, Math.max(0, tc - te)]]);
+    rep.getRange(fila, 1, 1, 9).setValues([[ahora, codigo, nombre, f, lineas.length, tc, te, Math.max(0, tc - te), clave]]);
     return salida_({ ok: true });
   } catch (err) {
     return salida_({ ok: false, error: "servidor" });
