@@ -115,7 +115,9 @@ function dibuja(){
   else{var s=el("select");opts(s,tab==="mes"?meses():[""].concat(meses()),tab==="mes"?sel.mes:sel.mesC,function(m){return m?cap(mesTxt(m)):"Todos los meses"});s.onchange=function(){if(tab==="mes")sel.mes=s.value;else sel.mesC=s.value;dibuja()};f.append(filtro("Mes",s));
     if(tab==="cond"){var cs=el("select"),vals=D.repartidores.map(function(r){return r.c});D.registros.forEach(function(r){if(vals.indexOf(r.c)<0)vals.push(r.c)});opts(cs,vals,sel.cond,function(c){return etq(c)});cs.onchange=function(){sel.cond=cs.value;dibuja()};f.append(filtro("Conductor",cs))}}
   var out=document.getElementById("vista");out.replaceChildren(tab==="dia"?vDia():tab==="mes"?vMes():(sel.cond?vCond():el("div","card msg","Aún no hay conductores registrados.")))}
-function iniciar(d){D=d;if(!sel.fecha){sel.fecha=D.hoy;sel.mes=D.hoy.slice(0,7);sel.cond=D.repartidores.length?D.repartidores[0].c:""}
+function iniciar(d){if(d.suspendida){document.getElementById("act").textContent="";document.getElementById("vista").replaceChildren(el("div","card msg bad",d.motivo==="vencida"?"La membresía de esta empresa venció. Comunícate con el proveedor del programa para renovarla.":"La membresía de esta empresa está suspendida. Comunícate con el proveedor del programa."));return}
+  if(d.empresa){document.querySelector("h1").textContent=d.empresa;document.title=d.empresa+" · Control de repartos"}
+  D=d;if(!sel.fecha){sel.fecha=D.hoy;sel.mes=D.hoy.slice(0,7);sel.cond=D.repartidores.length?D.repartidores[0].c:""}
   document.getElementById("act").textContent="Actualizado "+new Date().toLocaleTimeString("es-CL",{hour:"2-digit",minute:"2-digit"});dibuja()}
 function cargar(){document.getElementById("act").textContent="Cargando…";
   if(window.google&&google.script&&google.script.run)google.script.run.withSuccessHandler(iniciar).withFailureHandler(function(){document.getElementById("vista").replaceChildren(el("div","card msg bad","No se pudieron cargar los datos. Actualiza la página."))}).datosPanel();}

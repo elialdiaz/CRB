@@ -41,6 +41,9 @@ En la pestaña **Repartidores** escribe una fila por persona:
 - Cada repartidor escribe su **ruta** y su **RUT** en la app, en **Mis datos y sueldo**.
 - Mayúsculas, minúsculas y espacios no importan en la ruta: `ruta 25` y `RUTA25` son lo mismo.
 
+## Hoja Membresía
+La hoja **Membresía** la crea `configurar`. Define el nombre de la empresa que aparece en el panel, el estado (ACTIVA o SUSPENDIDA), una fecha de vencimiento opcional y un tope opcional de repartidores activos. Si la membresía está suspendida o vencida, la hoja rechaza los envíos y el panel no muestra datos. Ver `GUIA-PROVEEDOR.md`.
+
 ## Dar de baja a un repartidor (bloqueo)
 1. En **Repartidores**, busca su fila y cambia **Activo** de SI a **NO**. Rige de inmediato, sin tocar nada más.
 2. Desde ese momento, la hoja rechaza todo lo que envíe con ese RUT. La app le avisa "tu ruta o tu RUT no coinciden con los registrados, o tu acceso está desactivado".

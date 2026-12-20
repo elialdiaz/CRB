@@ -219,6 +219,8 @@ async function sync(){
     if(r.ok){sentLog[o.fecha]={h:dayHash(o.regs),ts:Date.now()};lsSet("repartos-sent",sentLog);outbox.shift();saveOutbox();estado()}
     else if(r.error==="codigo"){envioMsg="Tu ruta o tu RUT no coinciden con los registrados, o tu acceso está desactivado. Pídele a la empresa que lo revise.";outbox=[];saveOutbox();break}
     else if(r.error==="intentos"){envioMsg="Demasiados intentos fallidos. Espera 10 minutos.";break}
+    else if(r.error==="membresia"){envioMsg="El servicio de tu empresa está suspendido. Tu reporte queda guardado y se enviará cuando se reactive.";break}
+    else if(r.error==="plan"){envioMsg="Tu empresa superó el número de repartidores de su plan. Avísale a tu empresa. Tu reporte queda guardado.";break}
     else if(r.error==="datos"){envioMsg="La empresa rechazó el reporte. Revisa los datos del día.";outbox.shift();saveOutbox()}
     else{envioMsg="La empresa no pudo recibir el reporte. Se reintentará.";break}}
   }catch(e){envioMsg="Sin conexión. El reporte se enviará solo cuando haya internet."}
@@ -266,7 +268,7 @@ $("respaldo").onclick=()=>download("copia-repartos-"+ymd(new Date())+".json",JSO
 $("probar").onclick=async()=>{
   if(!urlEnvio()||!cfg.codigo||!cfg.rut){$("aviso").textContent="Falta tu ruta, tu RUT"+(ENVIO_URL?"":" o la dirección de envío")+".";return}
   $("aviso").textContent="Probando…";
-  try{const r=await llamar({accion:"probar"});$("aviso").textContent=r.ok?"Conexión lista. Registrado como "+r.nombre+".":r.error==="codigo"?"La ruta o el RUT no coinciden con los registrados, o el acceso está desactivado.":r.error==="intentos"?"Demasiados intentos fallidos. Espera 10 minutos.":"La empresa respondió con un error."}
+  try{const r=await llamar({accion:"probar"});$("aviso").textContent=r.ok?"Conexión lista. Registrado como "+r.nombre+".":r.error==="codigo"?"La ruta o el RUT no coinciden con los registrados, o el acceso está desactivado.":r.error==="intentos"?"Demasiados intentos fallidos. Espera 10 minutos.":r.error==="membresia"?"El servicio de tu empresa está suspendido.":r.error==="plan"?"Tu empresa superó el número de repartidores de su plan.":"La empresa respondió con un error."}
   catch(e){$("aviso").textContent="No hay conexión con la empresa. Revisa tu internet o la dirección de envío."}};
 $("restaurar").onclick=()=>$("archivo").click();
 $("archivo").onchange=async()=>{const f=$("archivo").files[0];if(!f)return;

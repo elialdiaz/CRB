@@ -47,7 +47,41 @@ function configurar() {
   formula_(libro, "Motivos", "=QUERY(Registros!A1:V,\"select V, " + "sum(M), sum(N), sum(O), sum(P), sum(Q), sum(R), sum(S), sum(T), sum(U) where V is not null group by V order by V desc label V 'Mes', " + cols + "\",1)");
 
   var sobra = libro.getSheetByName("Hoja 1") || libro.getSheetByName("Sheet1");
+  membresiaConfig_(libro);
   if (sobra && libro.getSheets().length > 1 && sobra.getLastRow() === 0) libro.deleteSheet(sobra);
+}
+
+/** Hoja Membresía: Empresa, Estado (ACTIVA o SUSPENDIDA), Vence (fecha opcional) y tope de repartidores activos (opcional). */
+function membresiaConfig_(libro) {
+  var h = hoja_(libro, "Membresía");
+  if (h.getLastRow() < 1) {
+    h.getRange(1, 1, 5, 3).setValues([
+      ["Dato", "Valor", "Qué hace"],
+      ["Empresa", "Nombre de la empresa", "Aparece en el título del panel."],
+      ["Estado", "ACTIVA", "Cambia a SUSPENDIDA para cortar envíos y cerrar el panel de esta empresa."],
+      ["Vence", "", "Opcional. Fecha hasta la que está pagada la membresía (ej. 31/01/2027). Al pasar esa fecha se suspende sola."],
+      ["Máx. repartidores activos", "", "Opcional. Número de repartidores incluidos en el plan. Vacío = sin límite."]]);
+    h.getRange(1, 1, 1, 3).setFontWeight("bold").setBackground("#e8eef8");
+    h.getRange(3, 2).setDataValidation(SpreadsheetApp.newDataValidation().requireValueInList(["ACTIVA", "SUSPENDIDA"], true).build());
+    h.setColumnWidth(1, 190); h.setColumnWidth(2, 190); h.setColumnWidth(3, 520);
+  }
+  return h;
+}
+
+/** Devuelve {activa, empresa, motivo, tope}. Si la hoja no existe se considera activa. */
+function membresia_(libro) {
+  var h = libro.getSheetByName("Membresía");
+  var r = { activa: true, empresa: "", motivo: "", tope: 0 };
+  if (!h || h.getLastRow() < 2) return r;
+  var v = h.getRange(2, 1, Math.max(1, Math.min(h.getLastRow() - 1, 10)), 2).getValues(), k = {};
+  v.forEach(function (f) { k[String(f[0]).trim().toLowerCase()] = f[1]; });
+  r.empresa = String(k["empresa"] || "").trim();
+  r.tope = Number(k["máx. repartidores activos"]) || 0;
+  var estado = String(k["estado"] || "ACTIVA").trim().toUpperCase();
+  if (estado !== "ACTIVA") { r.activa = false; r.motivo = "suspendida"; }
+  var vence = fechaTxt_(k["vence"]);
+  if (r.activa && vence && vence < Utilities.formatDate(new Date(), Session.getScriptTimeZone(), "yyyy-MM-dd")) { r.activa = false; r.motivo = "vencida"; }
+  return r;
 }
 
 function hoja_(libro, nombre) { return libro.getSheetByName(nombre) || libro.insertSheet(nombre); }
@@ -61,6 +95,8 @@ function doGet(e) {
 /** Datos para el panel web (últimos 13 meses). */
 function datosPanel() {
   var libro = SpreadsheetApp.getActiveSpreadsheet(), tz = Session.getScriptTimeZone();
+  var mem = membresia_(libro);
+  if (!mem.activa) return { suspendida: true, motivo: mem.motivo, empresa: mem.empresa };
   var desde = new Date(); desde.setMonth(desde.getMonth() - 13);
   var desdeTxt = Utilities.formatDate(desde, tz, "yyyy-MM-dd");
   var reg = libro.getSheetByName("Registros"), regs = [], reps = [], reportes = [];
@@ -85,7 +121,7 @@ function datosPanel() {
       reportes.push({ t: Utilities.formatDate(new Date(v[0]), tz, "dd/MM HH:mm"), c: String(v[9] || v[1]), f: fechaTxt_(v[3]) });
     });
   }
-  return { hoy: Utilities.formatDate(new Date(), tz, "yyyy-MM-dd"), siglas: SIGLAS, repartidores: reps, registros: regs, reportes: reportes };
+  return { empresa: mem.empresa, hoy: Utilities.formatDate(new Date(), tz, "yyyy-MM-dd"), siglas: SIGLAS, repartidores: reps, registros: regs, reportes: reportes };
 }
 
 function fechaTxt_(x) {
@@ -99,16 +135,19 @@ function doPost(e) {
     lock.waitLock(20000);
     var d = JSON.parse(e.postData.contents);
     var libro = SpreadsheetApp.getActiveSpreadsheet();
+    var mem = membresia_(libro);
+    if (!mem.activa) return salida_({ ok: false, error: "membresia" });
     var codigo = String(d.codigo || "").replace(/\s+/g, "").toUpperCase();
     var pin = rut_(d.rut);
     // Máximo 10 intentos fallidos cada 10 minutos por ruta, para que nadie pruebe RUT ajenos.
     var cache = CacheService.getScriptCache(), kf = "f|" + codigo, fallos = Number(cache.get(kf)) || 0;
     if (fallos >= 10) return salida_({ ok: false, error: "intentos" });
-    var persona = repartidor_(libro, codigo, pin);
+    var persona = repartidor_(libro, codigo, pin, mem.tope);
     if (!persona) {
       if (codigo) { bloqueo_(libro, codigo); cache.put(kf, String(fallos + 1), 600); }
       return salida_({ ok: false, error: "codigo" });
     }
+    if (persona.excedido) return salida_({ ok: false, error: "plan" });
     if (fallos) cache.remove(kf);
     var nombre = persona.nombre, pid = persona.id;
     if (d.accion === "probar") return salida_({ ok: true, nombre: nombre });
@@ -177,19 +216,22 @@ function rut_(t) {
 /** Devuelve {id, nombre} si la ruta y el RUT coinciden con una fila activa; si no, null.
  *  La ruta no distingue mayúsculas ni espacios. Dos personas pueden tener la misma ruta (con distinto RUT).
  *  Para bloquear a alguien: en la pestaña Repartidores, cambiar Activo a NO en su fila. */
-function repartidor_(libro, ruta, pin) {
+function repartidor_(libro, ruta, pin, tope) {
   if (!ruta || !pin) return null;
   var h = libro.getSheetByName("Repartidores");
   if (!h || h.getLastRow() < 2) return null;
   idsPersonas_(h);
   var buscada = String(ruta).replace(/\s+/g, "").toUpperCase();
-  var v = h.getRange(2, 1, h.getLastRow() - 1, 5).getValues(), res = null;
+  var v = h.getRange(2, 1, h.getLastRow() - 1, 5).getValues(), res = null, activos = 0;
   for (var i = 0; i < v.length; i++) {
+    var esActivo = String(v[i][3]).trim().toUpperCase() === "SI" && String(v[i][0]).trim() !== "";
+    if (esActivo) activos++;
     if (String(v[i][0]).replace(/\s+/g, "").toUpperCase() !== buscada) continue;
     if (rut_(v[i][2]) !== pin) continue;
     // Si el mismo RUT aparece en dos filas y una está en NO, queda bloqueado.
     if (String(v[i][3]).trim().toUpperCase() !== "SI") return null;
-    res = { id: String(v[i][4]).trim(), nombre: String(v[i][1]) || String(v[i][0]) };
+    // Si el plan tiene tope de repartidores activos, los que superan el tope (por orden de fila) no pueden enviar.
+    res = { id: String(v[i][4]).trim(), nombre: String(v[i][1]) || String(v[i][0]), excedido: tope > 0 && activos > tope };
   }
   return res;
 }
