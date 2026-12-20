@@ -65,14 +65,13 @@ button:disabled{opacity:.5}
   <div class="seg" id="veh" role="group" aria-label="Tipo de transporte"></div>
   <div class="row"><label>Fecha<input type="date" id="fecha"></label><label>Hora<input type="time" id="hora"></label></div>
   <div class="mut" id="dia"></div>
-  <label>Cliente, ruta o comuna (opcional)<input id="ruta" maxlength="80" autocomplete="off"></label>
+  <label>Ruta<input id="ruta" maxlength="80" autocomplete="off"></label>
   <div class="row">
     <label>Cargados<input id="cargados" type="number" inputmode="numeric" min="0" step="1" placeholder="0"></label>
     <label>Entregados<input id="entregados" type="number" inputmode="numeric" min="0" step="1" placeholder="0"></label>
     </div>
   <div class="num" id="devAuto" style="font-weight:600"></div>
   <div class="mut" id="motAviso"></div>
-  <div class="row"><label>Combustible (litros)<input id="litros" type="number" inputmode="decimal" min="0" step="0.1" placeholder="0"></label><label>Combustible ($)<input id="comb" type="number" inputmode="numeric" min="0" placeholder="0"></label></div>
   <div id="motBox" style="display:grid;gap:6px"></div>
   <div class="bad" id="error" role="alert" hidden></div>
   <button class="main" id="guardar" type="submit" disabled>Cargando…</button>
@@ -85,7 +84,6 @@ button:disabled{opacity:.5}
     <label>Mi nombre<input id="nombre" maxlength="40" autocomplete="name"></label>
     <label>Sueldo base ($)<input id="base" type="number" inputmode="numeric" min="0"></label>
     <div class="row"><label>Entregas incluidas<input id="tope" type="number" inputmode="numeric" min="0"></label><label>Pago por extra ($)<input id="tarifa" type="number" inputmode="numeric" min="0"></label></div>
-    <label style="display:flex;gap:8px;align-items:center;color:var(--fg)"><input type="checkbox" id="restaComb" style="width:24px;height:24px"> Restar el combustible del sueldo</label>
     <div class="mut">Tus datos quedan solo en este teléfono. Guarda una copia de vez en cuando para no perderlos si cambias de celular o borras el navegador.</div>
     <div class="row"><button type="button" id="respaldo">Guardar copia</button><button type="button" id="restaurar">Recuperar copia</button></div>
     <input type="file" id="archivo" accept=".json,application/json" hidden>
@@ -98,7 +96,7 @@ button:disabled{opacity:.5}
 </main>
 <script>
 const $=id=>document.getElementById(id);
-let cfg={nombre:"",base:550000,tope:100,tarifa:300,restaComb:false};
+let cfg={nombre:"",base:550000,tope:100,tarifa:300};
 const MOT=[["NH","Nadie en casa"],["BA","Faltan datos para la entrega"],["CX","Sin acceso"],["CA","Oficina cerrada"],["PC","Problema de cobro"],["DI","Dirección inubicable"],["MR","Mal ruteo"],["RD","Rechazo de cliente"],["CM","Cambio de domicilio"]];
 let motState={};
 const motSum=o=>MOT.reduce((s,[k])=>s+n((o||{})[k]),0);
@@ -129,9 +127,9 @@ const sorted=()=>[...regs.values()].filter(inPeriod).sort((a,b)=>(b.fecha+b.hora
 
 function render(){
   const list=sorted(), sum=k=>list.reduce((s,r)=>s+n(r[k]),0);
-  const devT=list.reduce((s,r)=>s+dev(r),0), litros=list.reduce((s,r)=>s+(Number(r.litros)||0),0);
+  const devT=list.reduce((s,r)=>s+dev(r),0);
   salary();
-  $("stats").replaceChildren(...[["Cargados",sum("cargados")],["Entregados",sum("entregados"),"ok"],["Devoluciones",devT,devT?"bad":""],["Combustible",money(sum("comb")),"bad"],["Litros",litros.toLocaleString("es-CL",{maximumFractionDigits:1})],["Cargas",list.length]].map(([t,v,c])=>{const d=el("div","stat");d.append(el("div","mut",t),el("div","big "+(c||""),v));return d}));
+  $("stats").replaceChildren(...[["Cargados",sum("cargados")],["Entregados",sum("entregados"),"ok"],["Devoluciones",devT,devT?"bad":""],["Cargas",list.length]].map(([t,v,c])=>{const d=el("div","stat");d.append(el("div","mut",t),el("div","big "+(c||""),v));return d}));
   const mt={};list.forEach(r=>MOT.forEach(([k])=>mt[k]=(mt[k]||0)+n((r.mot||{})[k])));
   const sinMot=devT-MOT.reduce((a,[k])=>a+(mt[k]||0),0);
   $("motResumen").textContent=devT?"Motivos de devolución: "+(motTxt(mt)||"sin asignar")+(sinMot>0?" · Sin motivo "+sinMot:""):"";
@@ -146,9 +144,9 @@ function salary(){
   sel.replaceChildren(...months.map(m=>{const o=el("option",null,cap(new Date(m+"-15T12:00").toLocaleDateString("es-CL",{month:"long",year:"numeric"})));o.value=m;return o}));
   sel.value=months.includes(chosen)?chosen:cur;
   const l=[...regs.values()].filter(r=>r.fecha.slice(0,7)===sel.value), sum=k=>l.reduce((s,r)=>s+n(r[k]),0);
-  const ent=sum("entregados"), extra=Math.max(0,ent-cfg.tope), desc=cfg.restaComb?sum("comb"):0;
-  $("total").textContent=money(cfg.base+extra*cfg.tarifa-desc);
-  $("detalle").textContent="Sueldo base: "+money(cfg.base)+"\nEncomiendas entregadas: "+ent+"\nExtra: "+extra+" × "+money(cfg.tarifa)+" = "+money(extra*cfg.tarifa)+"\nCombustible descontado: "+money(desc);
+  const ent=sum("entregados"), extra=Math.max(0,ent-cfg.tope);
+  $("total").textContent=money(cfg.base+extra*cfg.tarifa);
+  $("detalle").textContent="Sueldo base: "+money(cfg.base)+"\nEncomiendas entregadas: "+ent+"\nExtra: "+extra+" × "+money(cfg.tarifa)+" = "+money(extra*cfg.tarifa);
   $("falta").textContent=ent<=cfg.tope?"Te faltan "+(cfg.tope+1-ent)+" entregas para empezar a ganar extra.":"Cada entrega adicional suma "+money(cfg.tarifa)+".";
 }
 $("mes").onchange=salary;
@@ -160,7 +158,7 @@ function card(r){
   h.append(left,el("span","tag",r.veh));
   c.append(h,el("div","num","Cargados "+n(r.cargados)+" · Entregados "+n(r.entregados)+" · Devoluciones "+p));
   c.append(el("div",p?"bad":"ok",p?p+" devolución(es)":"Sin devoluciones"));
-  c.append(el("div","num mut",[n(r.comb)||Number(r.litros)?"Combustible "+(Number(r.litros)?r.litros+" L · ":"")+money(n(r.comb)):"",p||motSum(r.mot)?"Motivos: "+(motTxt(r.mot)||"sin asignar")+(motSum(r.mot)<p&&motSum(r.mot)>0?" · sin motivo "+(p-motSum(r.mot)):"")+(motSum(r.mot)>p?" · revisa los motivos (Editar)":""):""].filter(Boolean).join(" · ")));
+  c.append(el("div","num mut",[p||motSum(r.mot)?"Motivos: "+(motTxt(r.mot)||"sin asignar")+(motSum(r.mot)<p&&motSum(r.mot)>0?" · sin motivo "+(p-motSum(r.mot)):"")+(motSum(r.mot)>p?" · revisa los motivos (Editar)":""):""].filter(Boolean).join(" · ")));
   const btn=(t,fn,off)=>{const b=el("button",null,t);b.disabled=!!off;b.onclick=fn;return b};
   const a=el("div","row");
   a.append(btn("Entregado +1",()=>put({...r,entregados:n(r.entregados)+1}),p<=0));
@@ -174,16 +172,16 @@ function put(r){regs.set(r.id,r);saveLocal();render()}
 function remove(id){regs.delete(id);if(editing===id)reset();saveLocal();render()}
 
 function edit(r){editing=r.id;veh=r.veh;touched=true;vehSeg();
-  for(const k of ["fecha","hora","ruta","cargados","entregados","litros","comb"])$(k).value=r[k]??"";
+  for(const k of ["fecha","hora","ruta","cargados","entregados"])$(k).value=r[k]??"";
   motState={...(r.mot||{})};updDev();showDay();$("ftitle").textContent="Editar carga";$("guardar").textContent="Guardar cambios";$("cancelar").hidden=false;$("form").scrollIntoView({behavior:"smooth"})}
 function reset(){editing=null;touched=false;$("form").reset();stamp();$("ftitle").textContent="Nueva carga";$("guardar").textContent="Guardar carga";$("cancelar").hidden=true;$("error").hidden=true}
 
 $("form").onsubmit=e=>{e.preventDefault();
   if(!touched)stamp();
-  const r={id:editing||Date.now().toString(36)+Math.random().toString(36).slice(2,7),veh,fecha:$("fecha").value,hora:$("hora").value,ruta:$("ruta").value.trim(),cargados:n($("cargados").value),entregados:n($("entregados").value),litros:Math.max(0,Number($("litros").value)||0),comb:n($("comb").value),mot:Object.fromEntries(MOT.filter(([k])=>n(motState[k])).map(([k])=>[k,n(motState[k])]))};
+  const r={id:editing||Date.now().toString(36)+Math.random().toString(36).slice(2,7),veh,fecha:$("fecha").value,hora:$("hora").value,ruta:$("ruta").value.trim(),cargados:n($("cargados").value),entregados:n($("entregados").value),mot:Object.fromEntries(MOT.filter(([k])=>n(motState[k])).map(([k])=>[k,n(motState[k])]))};
   const fail=m=>{$("error").textContent=m;$("error").hidden=false};
   if(!r.fecha||!r.hora)return fail("Falta la fecha o la hora.");
-  if(!r.cargados&&!r.comb)return fail("Escribe cuántos paquetes cargaste, o un gasto.");
+  if(!r.cargados)return fail("Escribe cuántos paquetes cargaste.");
   if(r.entregados>r.cargados)return fail("Los entregados no pueden superar a los cargados. Revisa las cantidades.");
   if(motSum(r.mot)>dev(r))return fail("Los motivos suman más que las devoluciones. Revisa los números.");
   put(r);reset();
@@ -194,8 +192,8 @@ setInterval(()=>{if(!touched&&!editing)stamp()},20000);
 
 $("csv").onclick=async()=>{
   const q=v=>{let s=String(v??"");if(/^[=+\-@]/.test(s))s="'"+s;return '"'+s.replace(/"/g,'""')+'"'};
-  const rows=[["Fecha","Hora","Día","Transporte","Ruta","Cargados","Entregados","Devoluciones","Litros","Combustible",...MOT.map(m=>m[0])]];
-  [...regs.values()].sort((a,b)=>(a.fecha+a.hora).localeCompare(b.fecha+b.hora)).forEach(r=>rows.push([r.fecha,r.hora,dayName(r.fecha),r.veh,r.ruta,n(r.cargados),n(r.entregados),dev(r),Number(r.litros)||0,n(r.comb),...MOT.map(([k])=>n((r.mot||{})[k]))]));
+  const rows=[["Fecha","Hora","Día","Transporte","Ruta","Cargados","Entregados","Devoluciones",...MOT.map(m=>m[0])]];
+  [...regs.values()].sort((a,b)=>(a.fecha+a.hora).localeCompare(b.fecha+b.hora)).forEach(r=>rows.push([r.fecha,r.hora,dayName(r.fecha),r.veh,r.ruta,n(r.cargados),n(r.entregados),dev(r),...MOT.map(([k])=>n((r.mot||{})[k]))]));
   download("repartos.csv","\ufeff"+rows.map(x=>x.map(v=>typeof v==="number"?v:q(v)).join(";")).join("\r\n"),"text/csv");
 };
 function download(name,data,type){if(window.Android){window.Android.save(name,data,type);return}const a=el("a");a.href=URL.createObjectURL(new Blob([data],{type}));a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),1000)}
@@ -209,7 +207,6 @@ function renderMot(){const d=Math.max(0,n($("cargados").value)-n($("entregados")
   $("motAviso").textContent=d?(used<d?"Faltan "+(d-used)+" por asignar motivo.":used===d?"Todos los motivos asignados.":"Los motivos suman más que las devoluciones."):""}
 function updDev(){const c=n($("cargados").value),e=n($("entregados").value);$("devAuto").textContent="Devoluciones: "+Math.max(0,c-e);$("devAuto").className="num "+(c-e?"bad":"ok");renderMot()}
 $("cargados").oninput=$("entregados").oninput=updDev;$("form").addEventListener("reset",()=>{motState={};setTimeout(updDev)});
-$("restaComb").checked=!!cfg.restaComb;$("restaComb").onchange=()=>{cfg.restaComb=$("restaComb").checked;try{localStorage.setItem("repartos-cfg",JSON.stringify(cfg))}catch(e){}salary()};
 updDev();
 for(const k of ["nombre","base","tope","tarifa"]){$(k).value=cfg[k];$(k).onchange=()=>{cfg[k]=k==="nombre"?$(k).value.trim():n($(k).value);try{localStorage.setItem("repartos-cfg",JSON.stringify(cfg))}catch(e){}title();salary()}}
 $("respaldo").onclick=()=>download("copia-repartos-"+ymd(new Date())+".json",JSON.stringify({cfg,regs:[...regs.values()]}),"application/json");
