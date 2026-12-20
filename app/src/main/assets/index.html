@@ -79,7 +79,7 @@ button:disabled{opacity:.5}
   <button class="main" id="repEnviar" type="button">Enviar reporte del día</button>
 </section>
 
-<div class="head"><h2>Registros</h2><button id="csv" hidden>Descargar planilla</button></div>
+<div class="head"><h2>Registros</h2></div>
 <div id="aviso" class="mut" role="status"></div>
 <div id="envioEstado" class="mut" role="status"></div>
 <div id="lista" style="display:grid;gap:10px"></div>
@@ -148,7 +148,7 @@ function render(){
   $("motResumen").textContent=devT?"Motivos de devolución: "+(motTxt(mt)||"sin asignar")+(sinMot>0?" · Sin motivo "+sinMot:""):"";
   $("porVeh").textContent=VEH.map(v=>{const l=list.filter(r=>r.veh===v);return l.length?v+": "+l.length+" carga(s), "+l.reduce((s,r)=>s+n(r.entregados),0)+" entregados":""}).filter(Boolean).join(" · ");
   $("lista").replaceChildren(...(list.length?list.map(card):[el("div","card mut",per==="todo"?"Aún no hay registros. Anota tu primera carga arriba y aparecerá aquí.":"Sin registros en este periodo. Toca “Todo” para ver los anteriores.")]));
-  $("csv").hidden=!regs.size;repCard();
+  repCard();
 }
 
 function salary(){
@@ -243,12 +243,6 @@ $("cancelar").onclick=reset;
 $("fecha").oninput=$("hora").oninput=()=>{touched=true;showDay()};
 setInterval(()=>{if(!touched&&!editing)stamp()},20000);
 
-$("csv").onclick=async()=>{
-  const q=v=>{let s=String(v??"");if(/^[=+\-@]/.test(s))s="'"+s;return '"'+s.replace(/"/g,'""')+'"'};
-  const rows=[["Fecha","Hora","Día","Transporte","Ruta","Cargados","Entregados","Devoluciones",...MOT.map(m=>m[0])]];
-  [...regs.values()].sort((a,b)=>(a.fecha+a.hora).localeCompare(b.fecha+b.hora)).forEach(r=>rows.push([r.fecha,r.hora,dayName(r.fecha),r.veh,r.ruta,n(r.cargados),n(r.entregados),dev(r),...MOT.map(([k])=>n((r.mot||{})[k]))]));
-  download("repartos.csv","\ufeff"+rows.map(x=>x.map(v=>typeof v==="number"?v:q(v)).join(";")).join("\r\n"),"text/csv");
-};
 function download(name,data,type){if(window.Android){window.Android.save(name,data,type);return}const a=el("a");a.href=URL.createObjectURL(new Blob([data],{type}));a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),1000)}
 
 function title(){document.querySelector("h1").textContent=cfg.nombre?"Repartos de "+cfg.nombre:"Control de repartos"}
