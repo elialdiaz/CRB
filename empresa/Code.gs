@@ -4,7 +4,7 @@
  * ejecuta "configurar" una vez y luego Implementar > Nueva implementación > Aplicación web.
  */
 var SIGLAS = ["NH", "BA", "CX", "CA", "PC", "DI", "MR", "RD", "CM"];
-var ENCABEZADO = ["Enviado", "Código", "Repartidor", "ID", "Fecha", "Hora", "Día", "Transporte", "Ruta",
+var ENCABEZADO = ["Enviado", "Ruta", "Repartidor", "ID", "Fecha", "Hora", "Día", "Transporte", "Ruta de la carga",
   "Cargados", "Entregados", "Devoluciones"].concat(SIGLAS).concat(["Mes"]);
 var DIAS = ["domingo", "lunes", "martes", "miércoles", "jueves", "viernes", "sábado"];
 var VEHICULOS = ["Furgón", "Moto", "Camioneta", "Auto"];
@@ -20,7 +20,7 @@ function configurar() {
 
   var rep = hoja_(libro, "Repartidores");
   if (rep.getLastRow() < 1) {
-    rep.getRange(1, 1, 3, 3).setValues([["Código", "Nombre", "Activo"], ["R-001", "Nombre de ejemplo", "SI"], ["R-002", "Otro repartidor", "SI"]]);
+    rep.getRange(1, 1, 3, 3).setValues([["Ruta", "Nombre", "Activo"], ["R-001", "Nombre de ejemplo", "SI"], ["R-002", "Otro repartidor", "SI"]]);
   }
   rep.getRange(1, 1, 1, 3).setFontWeight("bold").setBackground("#e8eef8");
   rep.getRange(2, 1, rep.getMaxRows() - 1, 1).setNumberFormat("@");
@@ -29,7 +29,7 @@ function configurar() {
     SpreadsheetApp.newDataValidation().requireValueInList(["SI", "NO"], true).build());
 
   var rpt = hoja_(libro, "Reportes");
-  rpt.getRange(1, 1, 1, 8).setValues([["Enviado", "Código", "Repartidor", "Fecha", "Cargas", "Cargados", "Entregados", "Devoluciones"]]).setFontWeight("bold").setBackground("#e8eef8");
+  rpt.getRange(1, 1, 1, 8).setValues([["Enviado", "Ruta", "Repartidor", "Fecha", "Cargas", "Cargados", "Entregados", "Devoluciones"]]).setFontWeight("bold").setBackground("#e8eef8");
   rpt.setFrozenRows(1);
   rpt.getRange(2, 1, rpt.getMaxRows() - 1, 1).setNumberFormat("dd/mm/yyyy hh:mm");
   rpt.getRange(2, 4, rpt.getMaxRows() - 1, 1).setNumberFormat("dd/mm/yyyy");

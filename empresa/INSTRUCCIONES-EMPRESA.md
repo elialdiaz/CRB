@@ -27,16 +27,16 @@ Archivos que se usan: `Code.gs` y `Panel.html`.
 
 **Importante:** quien tenga esa URL puede ver el panel. Compártela solo con quien deba ver los resultados.
 
-## 4. Dar un código a cada repartidor
+## 4. Dar una ruta a cada repartidor
 En la pestaña **Repartidores** escribe una fila por persona:
 
-| Código | Nombre | Activo |
+| Ruta | Nombre | Activo |
 |---|---|---|
 | R-001 | Ana Pérez | SI |
 
-- El código es lo único que identifica al repartidor: entrégalo en privado y no lo repitas.
+- La ruta es lo único que identifica al repartidor, así que no se puede repetir. Puede ser el nombre que ya usan (por ejemplo `R-001` o `RUTA12`).
 - Para dar de baja a alguien, cambia **Activo** a NO. Sus datos anteriores se conservan, pero la app deja de enviar.
-- Cada repartidor escribe su código en la app, en **Mis datos y sueldo**.
+- Cada repartidor escribe su ruta en la app, en **Mis datos y sueldo**.
 
 ## 5. Cómo envía el repartidor
 Al terminar su jornada, el repartidor toca **Enviar reporte del día** en la app. Si no hay internet, el reporte queda en espera y se envía solo cuando vuelve la conexión. Si corrige algo después, puede **reenviar**: el nuevo reporte reemplaza al anterior de ese día, sin duplicar datos.

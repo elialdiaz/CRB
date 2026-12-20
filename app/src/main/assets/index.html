@@ -88,7 +88,7 @@ button:disabled{opacity:.5}
   <summary>Mis datos y sueldo</summary>
   <div style="display:grid;gap:10px;margin-top:10px">
     <label>Mi nombre<input id="nombre" maxlength="40" autocomplete="name"></label>
-    <label>Código de repartidor (lo entrega la empresa)<input id="codigo" maxlength="20" autocomplete="off" autocapitalize="characters"></label>
+    <label>Ruta (la entrega la empresa)<input id="codigo" maxlength="20" autocomplete="off" autocapitalize="characters"></label>
     <label id="envioBox">Dirección de envío de la empresa<input id="envio" inputmode="url" autocomplete="off"></label>
     <button type="button" id="probar">Probar conexión</button>
     <label>Sueldo base ($)<input id="base" type="number" inputmode="numeric" min="0"></label>
@@ -196,7 +196,7 @@ function repCard(){
   $("repResumen").textContent=l.length?l.length+" carga(s) · Cargados "+car+" · Entregados "+ent+" · Devoluciones "+Math.max(0,car-ent):"Sin cargas anotadas ese día.";
   const ok=urlEnvio()&&cfg.codigo,pend=outbox.some(o=>o.id===f),sent=sentLog[f],cambio=sent&&sent.h!==dayHash(l);
   let msg="",label="Enviar reporte del día";
-  if(!ok)msg="Para enviar reportes escribe tu código en Mis datos y sueldo"+(ENVIO_URL?".":" y la dirección de envío.");
+  if(!ok)msg="Para enviar reportes escribe tu ruta en Mis datos y sueldo"+(ENVIO_URL?".":" y la dirección de envío.");
   else if(pend)msg=envioMsg||"En espera de internet. Se enviará solo.";
   else if(sent&&!cambio){msg="Reporte enviado el "+fmtTs(sent.ts)+".";label="Reenviar reporte"}
   else if(sent){msg="Cambiaste registros después de enviar ("+fmtTs(sent.ts)+"). Reenvía el reporte.";label="Reenviar reporte"}
@@ -213,7 +213,7 @@ async function sync(){
   try{while(outbox.length){const o=outbox[0];
     const r=await llamar({accion:"reporte",fecha:o.fecha,registros:o.regs});
     if(r.ok){sentLog[o.fecha]={h:dayHash(o.regs),ts:Date.now()};lsSet("repartos-sent",sentLog);outbox.shift();saveOutbox();estado()}
-    else if(r.error==="codigo"){envioMsg="Tu código no es válido o está desactivado. Pídele a la empresa que lo revise.";outbox=[];saveOutbox();break}
+    else if(r.error==="codigo"){envioMsg="Tu ruta no es válida o está desactivada. Pídele a la empresa que la revise.";outbox=[];saveOutbox();break}
     else if(r.error==="datos"){envioMsg="La empresa rechazó el reporte. Revisa los datos del día.";outbox.shift();saveOutbox()}
     else{envioMsg="La empresa no pudo recibir el reporte. Se reintentará.";break}}
   }catch(e){envioMsg="Sin conexión. El reporte se enviará solo cuando haya internet."}
@@ -265,9 +265,9 @@ $("envioBox").hidden=!!ENVIO_URL;
 for(const k of ["nombre","codigo","envio","base","tope","tarifa"]){$(k).value=cfg[k]||"";$(k).onchange=()=>{const antes=cfg[k];cfg[k]=["nombre","codigo","envio"].includes(k)?$(k).value.trim():n($(k).value);if(k==="codigo")cfg[k]=cfg[k].toUpperCase(),$(k).value=cfg[k];try{localStorage.setItem("repartos-cfg",JSON.stringify(cfg))}catch(e){}title();salary();if((k==="codigo"||k==="envio")&&cfg[k]!==antes){if(k==="codigo"){outbox=[];saveOutbox();sentLog={};lsSet("repartos-sent",sentLog)}envioMsg="";estado()}}}
 $("respaldo").onclick=()=>download("copia-repartos-"+ymd(new Date())+".json",JSON.stringify({cfg,regs:[...regs.values()]}),"application/json");
 $("probar").onclick=async()=>{
-  if(!urlEnvio()||!cfg.codigo){$("aviso").textContent="Falta tu código"+(ENVIO_URL?"":" o la dirección de envío")+".";return}
+  if(!urlEnvio()||!cfg.codigo){$("aviso").textContent="Falta tu ruta"+(ENVIO_URL?"":" o la dirección de envío")+".";return}
   $("aviso").textContent="Probando…";
-  try{const r=await llamar({accion:"probar"});$("aviso").textContent=r.ok?"Conexión lista. Registrado como "+r.nombre+".":r.error==="codigo"?"El código no es válido o está desactivado.":"La empresa respondió con un error."}
+  try{const r=await llamar({accion:"probar"});$("aviso").textContent=r.ok?"Conexión lista. Registrado como "+r.nombre+".":r.error==="codigo"?"La ruta no es válida o está desactivada.":"La empresa respondió con un error."}
   catch(e){$("aviso").textContent="No hay conexión con la empresa. Revisa tu internet o la dirección de envío."}};
 $("restaurar").onclick=()=>$("archivo").click();
 $("archivo").onchange=async()=>{const f=$("archivo").files[0];if(!f)return;
