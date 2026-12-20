@@ -1,25 +1,31 @@
-# Control de repartos: recibir los datos de todos los repartidores
+# Control de repartos: recibir los reportes diarios y ver el panel
 
-Tiempo estimado: 15 minutos, una sola vez. Solo se necesita una cuenta de Google.
+Tiempo estimado: 20 minutos, una sola vez. Solo se necesita una cuenta de Google.
+Archivos que se usan: `Code.gs` y `Panel.html`.
 
 ## 1. Crear la hoja
 1. Entra a https://accounts.google.com/signup y crea una cuenta de Google para la empresa (omite este paso si ya tienes una).
 2. Entra a https://sheets.new para crear una hoja de cálculo nueva. Ponle de nombre **Control de repartos**.
+3. Abre **Archivo > Configuración** y en **Zona horaria** elige la de Chile (Santiago). Guarda.
 
 ## 2. Pegar el programa
 1. En la hoja, abre el menú **Extensiones > Apps Script**.
 2. Borra todo lo que aparece, abre el archivo `Code.gs` y pega todo su contenido.
-3. Toca el ícono del disquete (**Guardar**).
-4. En la barra superior elige la función **configurar** y toca **Ejecutar**.
-5. Google pide permisos: **Revisar permisos**, elige tu cuenta, **Avanzado**, **Ir a Control de repartos (no seguro)** y **Permitir**. Es normal: el programa es tuyo y solo puede ver esta hoja.
-6. Vuelve a la hoja: ya existen las pestañas **Registros**, **Repartidores**, **Diario**, **Mensual**, **Por repartidor** y **Motivos**.
+3. Toca **+** junto a "Archivos", elige **HTML** y ponle de nombre exactamente **Panel**. Borra lo que trae y pega todo el contenido de `Panel.html`.
+4. Toca el ícono del disquete (**Guardar proyecto**).
+5. Vuelve al archivo `Code.gs`, elige en la barra superior la función **configurar** y toca **Ejecutar**.
+6. Google pide permisos: **Revisar permisos**, elige tu cuenta, **Avanzado**, **Ir a Control de repartos (no seguro)** y **Permitir**. Es normal: el programa es tuyo y solo puede ver esta hoja.
+7. Vuelve a la hoja: ya existen las pestañas **Registros**, **Repartidores**, **Reportes**, **Diario**, **Mensual**, **Por repartidor** y **Motivos**.
 
-## 3. Publicar la dirección de recepción
+## 3. Publicar la dirección de recepción y el panel
 1. En Apps Script, toca **Implementar > Nueva implementación**.
 2. En el engranaje elige **Aplicación web**.
 3. **Ejecutar como:** Yo. **Quién tiene acceso:** Cualquier persona.
 4. Toca **Implementar** y copia la **URL de la aplicación web** (termina en `/exec`).
 5. Envía esa URL a quien administra la app. Se incluye en la versión que se instala en los teléfonos.
+6. Esa misma URL, abierta en el navegador, es el **panel web** de la empresa. Guárdala en favoritos.
+
+**Importante:** quien tenga esa URL puede ver el panel. Compártela solo con quien deba ver los resultados.
 
 ## 4. Dar un código a cada repartidor
 En la pestaña **Repartidores** escribe una fila por persona:
@@ -32,14 +38,21 @@ En la pestaña **Repartidores** escribe una fila por persona:
 - Para dar de baja a alguien, cambia **Activo** a NO. Sus datos anteriores se conservan, pero la app deja de enviar.
 - Cada repartidor escribe su código en la app, en **Mis datos y sueldo**.
 
-## 5. Ver los resultados
+## 5. Cómo envía el repartidor
+Al terminar su jornada, el repartidor toca **Enviar reporte del día** en la app. Si no hay internet, el reporte queda en espera y se envía solo cuando vuelve la conexión. Si corrige algo después, puede **reenviar**: el nuevo reporte reemplaza al anterior de ese día, sin duplicar datos.
+
+## 6. Ver los resultados
+**Panel web** (la URL del paso 3), con tres vistas:
+- **Día:** totales del día, qué conductores enviaron su reporte y cuáles no, detalle de cada carga y motivos de devolución.
+- **Mes:** totales del mes, por conductor y por día.
+- **Conductor:** el historial de una persona.
+
+**Hoja de Google** (para exportar o hacer cuentas propias):
 - **Registros:** una fila por carga, con todos los datos.
-- **Diario:** totales por fecha.
-- **Mensual:** totales por mes.
-- **Por repartidor:** totales por persona y por mes.
-- **Motivos:** cuántas devoluciones hubo de cada tipo (NH, BA, CX, CA, PC, DI, MR, RD, CM) por mes.
+- **Reportes:** quién envió su reporte y cuándo.
+- **Diario**, **Mensual**, **Por repartidor** y **Motivos:** totales calculados solos. Los motivos son NH, BA, CX, CA, PC, DI, MR, RD y CM.
 
-Se abre desde el computador o desde la app de Google Sheets en el celular. No modifiques las pestañas de resultados ni los encabezados de **Registros**.
+El panel y la hoja se abren desde el computador o desde el celular. No modifiques las pestañas de resultados ni los encabezados de **Registros**.
 
-## Si cambias el programa o la dirección
-Cada vez que modifiques `Code.gs`, hay que hacer **Implementar > Administrar implementaciones > editar > Nueva versión**. La URL se mantiene.
+## Si cambias el programa o el panel
+Cada vez que modifiques `Code.gs` o `Panel`, hay que hacer **Implementar > Administrar implementaciones > editar (lápiz) > Versión: Nueva versión > Implementar**. La URL se mantiene.
