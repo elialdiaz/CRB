@@ -71,6 +71,14 @@ button:disabled{opacity:.5}
   <button type="button" id="cancelar" hidden>Cancelar edición</button>
 </form>
 
+<section class="card" id="repCard">
+  <h2>Reporte del día</h2>
+  <label>Fecha del reporte<input type="date" id="repFecha"></label>
+  <div class="num" id="repResumen"></div>
+  <div id="repEstado" class="mut"></div>
+  <button class="main" id="repEnviar" type="button">Enviar reporte del día</button>
+</section>
+
 <div class="head"><h2>Registros</h2><button id="csv" hidden>Descargar planilla</button></div>
 <div id="aviso" class="mut" role="status"></div>
 <div id="envioEstado" class="mut" role="status"></div>
@@ -82,7 +90,7 @@ button:disabled{opacity:.5}
     <label>Mi nombre<input id="nombre" maxlength="40" autocomplete="name"></label>
     <label>Código de repartidor (lo entrega la empresa)<input id="codigo" maxlength="20" autocomplete="off" autocapitalize="characters"></label>
     <label id="envioBox">Dirección de envío de la empresa<input id="envio" inputmode="url" autocomplete="off"></label>
-    <div class="row"><button type="button" id="probar">Probar conexión</button><button type="button" id="reenviar">Enviar todos mis registros</button></div>
+    <button type="button" id="probar">Probar conexión</button>
     <label>Sueldo base ($)<input id="base" type="number" inputmode="numeric" min="0"></label>
     <div class="row"><label>Entregas incluidas<input id="tope" type="number" inputmode="numeric" min="0"></label><label>Pago por extra ($)<input id="tarifa" type="number" inputmode="numeric" min="0"></label></div>
     <div class="mut">Tus datos quedan solo en este teléfono. Guarda una copia de vez en cuando para no perderlos si cambias de celular o borras el navegador.</div>
@@ -140,7 +148,7 @@ function render(){
   $("motResumen").textContent=devT?"Motivos de devolución: "+(motTxt(mt)||"sin asignar")+(sinMot>0?" · Sin motivo "+sinMot:""):"";
   $("porVeh").textContent=VEH.map(v=>{const l=list.filter(r=>r.veh===v);return l.length?v+": "+l.length+" carga(s), "+l.reduce((s,r)=>s+n(r.entregados),0)+" entregados":""}).filter(Boolean).join(" · ");
   $("lista").replaceChildren(...(list.length?list.map(card):[el("div","card mut",per==="todo"?"Aún no hay registros. Anota tu primera carga arriba y aparecerá aquí.":"Sin registros en este periodo. Toca “Todo” para ver los anteriores.")]));
-  $("csv").hidden=!regs.size;
+  $("csv").hidden=!regs.size;repCard();
 }
 
 function salary(){
@@ -172,33 +180,49 @@ function card(r){
   c.append(a,b);return c;
 }
 
-let outbox=[],syncing=false,envioMsg="";
+let outbox=[],syncing=false,envioMsg="",sentLog={};
 try{outbox=JSON.parse(localStorage.getItem("repartos-outbox"))||[]}catch(e){}
+try{sentLog=JSON.parse(localStorage.getItem("repartos-sent"))||{}}catch(e){}
 const urlEnvio=()=>ENVIO_URL||cfg.envio;
-function saveOutbox(){try{localStorage.setItem("repartos-outbox",JSON.stringify(outbox))}catch(e){}}
-function queue(op,r){if(!urlEnvio()||!cfg.codigo)return;outbox=outbox.filter(o=>o.id!==r.id);outbox.push(op==="guardar"?{op,id:r.id,reg:r}:{op,id:r.id});saveOutbox();sync()}
+const lsSet=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}};
+const saveOutbox=()=>lsSet("repartos-outbox",outbox);
+const dayRegs=f=>[...regs.values()].filter(r=>r.fecha===f).sort((a,b)=>a.id<b.id?-1:1).map(r=>({id:r.id,fecha:r.fecha,hora:r.hora,veh:r.veh,ruta:r.ruta||"",cargados:n(r.cargados),entregados:n(r.entregados),mot:r.mot||{}}));
+const dayHash=l=>JSON.stringify(l);
+const fmtTs=t=>{const d=new Date(t);return pad(d.getDate())+"/"+pad(d.getMonth()+1)+" "+pad(d.getHours())+":"+pad(d.getMinutes())};
 function estado(){const box=$("envioEstado");
-  if(!urlEnvio()||!cfg.codigo){box.textContent="";return}
-  box.textContent=envioMsg||(outbox.length?"Pendientes de enviar a la empresa: "+outbox.length+" (se envían solos cuando hay internet).":"Todo enviado a la empresa.")}
+  box.textContent=(urlEnvio()&&cfg.codigo&&envioMsg)?envioMsg:"";repCard()}
+function repCard(){
+  const f=$("repFecha").value,l=dayRegs(f),car=l.reduce((a,r)=>a+r.cargados,0),ent=l.reduce((a,r)=>a+r.entregados,0);
+  $("repResumen").textContent=l.length?l.length+" carga(s) · Cargados "+car+" · Entregados "+ent+" · Devoluciones "+Math.max(0,car-ent):"Sin cargas anotadas ese día.";
+  const ok=urlEnvio()&&cfg.codigo,pend=outbox.some(o=>o.id===f),sent=sentLog[f],cambio=sent&&sent.h!==dayHash(l);
+  let msg="",label="Enviar reporte del día";
+  if(!ok)msg="Para enviar reportes escribe tu código en Mis datos y sueldo"+(ENVIO_URL?".":" y la dirección de envío.");
+  else if(pend)msg=envioMsg||"En espera de internet. Se enviará solo.";
+  else if(sent&&!cambio){msg="Reporte enviado el "+fmtTs(sent.ts)+".";label="Reenviar reporte"}
+  else if(sent){msg="Cambiaste registros después de enviar ("+fmtTs(sent.ts)+"). Reenvía el reporte.";label="Reenviar reporte"}
+  else msg=envioMsg||"Aún no enviado a la empresa.";
+  $("repEstado").textContent=msg;$("repEstado").className=sent&&!cambio&&!pend?"ok":cambio?"bad":"mut";
+  $("repEnviar").textContent=pend?"Enviando…":label;$("repEnviar").disabled=!ok||pend||(!l.length&&!sent)}
+function enviarReporte(){const f=$("repFecha").value;if(!f)return;
+  outbox=outbox.filter(o=>o.id!==f);outbox.push({op:"reporte",id:f,fecha:f,regs:dayRegs(f)});saveOutbox();envioMsg="";repCard();sync()}
 async function llamar(cuerpo){const c=new AbortController(),t=setTimeout(()=>c.abort(),25000);
   try{const r=await fetch(urlEnvio(),{method:"POST",headers:{"Content-Type":"text/plain;charset=utf-8"},body:JSON.stringify({codigo:cfg.codigo,...cuerpo}),signal:c.signal,redirect:"follow"});return await r.json()}finally{clearTimeout(t)}}
 async function sync(){
   if(syncing||!urlEnvio()||!cfg.codigo||!outbox.length){estado();return}
   syncing=true;envioMsg="";
   try{while(outbox.length){const o=outbox[0];
-    const r=await llamar(o.op==="guardar"?{accion:"guardar",registro:o.reg}:{accion:"borrar",id:o.id});
-    if(r.ok){outbox.shift();saveOutbox();estado()}
-    else if(r.error==="codigo"){envioMsg="Tu código no es válido o está desactivado. Pídele a la empresa que lo revise.";break}
-    else if(r.error==="datos"){outbox.shift();saveOutbox()}
-    else{envioMsg="La empresa no pudo recibir los datos. Se reintentará.";break}}
-  }catch(e){envioMsg=""}
+    const r=await llamar({accion:"reporte",fecha:o.fecha,registros:o.regs});
+    if(r.ok){sentLog[o.fecha]={h:dayHash(o.regs),ts:Date.now()};lsSet("repartos-sent",sentLog);outbox.shift();saveOutbox();estado()}
+    else if(r.error==="codigo"){envioMsg="Tu código no es válido o está desactivado. Pídele a la empresa que lo revise.";outbox=[];saveOutbox();break}
+    else if(r.error==="datos"){envioMsg="La empresa rechazó el reporte. Revisa los datos del día.";outbox.shift();saveOutbox()}
+    else{envioMsg="La empresa no pudo recibir el reporte. Se reintentará.";break}}
+  }catch(e){envioMsg="Sin conexión. El reporte se enviará solo cuando haya internet."}
   syncing=false;estado()}
-function enqueueAll(){if(!urlEnvio()||!cfg.codigo)return;[...regs.values()].forEach(r=>{outbox=outbox.filter(o=>o.id!==r.id);outbox.push({op:"guardar",id:r.id,reg:r})});saveOutbox();sync()}
 addEventListener("online",sync);setInterval(sync,60000);
 
 function saveLocal(){try{localStorage.setItem("repartos-regs",JSON.stringify([...regs.values()]));$("aviso").textContent=""}catch(e){$("aviso").textContent="Este navegador no permite guardar. Los datos se perderán al cerrar."}}
-function put(r){regs.set(r.id,r);saveLocal();queue("guardar",r);render()}
-function remove(id){regs.delete(id);if(editing===id)reset();saveLocal();queue("borrar",{id});render()}
+function put(r){regs.set(r.id,r);saveLocal();render()}
+function remove(id){regs.delete(id);if(editing===id)reset();saveLocal();render()}
 
 function edit(r){editing=r.id;veh=r.veh;touched=true;vehSeg();
   for(const k of ["fecha","hora","ruta","cargados","entregados"])$(k).value=r[k]??"";
@@ -238,14 +262,13 @@ function updDev(){const c=n($("cargados").value),e=n($("entregados").value);$("d
 $("cargados").oninput=$("entregados").oninput=updDev;$("form").addEventListener("reset",()=>{motState={};setTimeout(updDev)});
 updDev();
 $("envioBox").hidden=!!ENVIO_URL;
-for(const k of ["nombre","codigo","envio","base","tope","tarifa"]){$(k).value=cfg[k]||"";$(k).onchange=()=>{const antes=cfg[k];cfg[k]=["nombre","codigo","envio"].includes(k)?$(k).value.trim():n($(k).value);if(k==="codigo")cfg[k]=cfg[k].toUpperCase(),$(k).value=cfg[k];try{localStorage.setItem("repartos-cfg",JSON.stringify(cfg))}catch(e){}title();salary();if((k==="codigo"||k==="envio")&&cfg[k]!==antes){if(k==="codigo")outbox=[],saveOutbox();envioMsg="";estado();enqueueAll()}}}
+for(const k of ["nombre","codigo","envio","base","tope","tarifa"]){$(k).value=cfg[k]||"";$(k).onchange=()=>{const antes=cfg[k];cfg[k]=["nombre","codigo","envio"].includes(k)?$(k).value.trim():n($(k).value);if(k==="codigo")cfg[k]=cfg[k].toUpperCase(),$(k).value=cfg[k];try{localStorage.setItem("repartos-cfg",JSON.stringify(cfg))}catch(e){}title();salary();if((k==="codigo"||k==="envio")&&cfg[k]!==antes){if(k==="codigo"){outbox=[];saveOutbox();sentLog={};lsSet("repartos-sent",sentLog)}envioMsg="";estado()}}}
 $("respaldo").onclick=()=>download("copia-repartos-"+ymd(new Date())+".json",JSON.stringify({cfg,regs:[...regs.values()]}),"application/json");
 $("probar").onclick=async()=>{
   if(!urlEnvio()||!cfg.codigo){$("aviso").textContent="Falta tu código"+(ENVIO_URL?"":" o la dirección de envío")+".";return}
   $("aviso").textContent="Probando…";
   try{const r=await llamar({accion:"probar"});$("aviso").textContent=r.ok?"Conexión lista. Registrado como "+r.nombre+".":r.error==="codigo"?"El código no es válido o está desactivado.":"La empresa respondió con un error."}
   catch(e){$("aviso").textContent="No hay conexión con la empresa. Revisa tu internet o la dirección de envío."}};
-$("reenviar").onclick=()=>{if(!urlEnvio()||!cfg.codigo){$("aviso").textContent="Falta tu código"+(ENVIO_URL?"":" o la dirección de envío")+".";return}enqueueAll();$("aviso").textContent="Enviando tus registros…"};
 $("restaurar").onclick=()=>$("archivo").click();
 $("archivo").onchange=async()=>{const f=$("archivo").files[0];if(!f)return;
   try{const d=JSON.parse(await f.text());
@@ -259,6 +282,7 @@ $("archivo").onchange=async()=>{const f=$("archivo").files[0];if(!f)return;
 seg($("periodo"),PER,()=>per,v=>{per=v;render()});vehSeg();stamp();render();
 
 try{(JSON.parse(localStorage.getItem("repartos-regs"))||[]).forEach(r=>regs.set(r.id,r))}catch(e){}
+$("repFecha").value=ymd(new Date());$("repFecha").onchange=repCard;$("repEnviar").onclick=enviarReporte;
 title();estado();sync();$("guardar").disabled=false;$("guardar").textContent="Guardar carga";render();
 if(navigator.storage&&navigator.storage.persist)navigator.storage.persist();
 if("serviceWorker" in navigator)navigator.serviceWorker.register("sw.js").catch(()=>{});

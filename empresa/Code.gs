@@ -1,7 +1,7 @@
 /**
  * Control de repartos: recepción de datos en Google Sheets.
- * Pasos: pega este código en Extensiones > Apps Script, ejecuta "configurar" una vez
- * y luego Implementar > Nueva implementación > Aplicación web (ver INSTRUCCIONES).
+ * Pasos: pega este código en Extensiones > Apps Script, crea el archivo Panel (HTML),
+ * ejecuta "configurar" una vez y luego Implementar > Nueva implementación > Aplicación web.
  */
 var SIGLAS = ["NH", "BA", "CX", "CA", "PC", "DI", "MR", "RD", "CM"];
 var ENCABEZADO = ["Enviado", "Código", "Repartidor", "ID", "Fecha", "Hora", "Día", "Transporte", "Ruta",
@@ -28,6 +28,13 @@ function configurar() {
   rep.getRange(2, 3, rep.getMaxRows() - 1, 1).setDataValidation(
     SpreadsheetApp.newDataValidation().requireValueInList(["SI", "NO"], true).build());
 
+  var rpt = hoja_(libro, "Reportes");
+  rpt.getRange(1, 1, 1, 8).setValues([["Enviado", "Código", "Repartidor", "Fecha", "Cargas", "Cargados", "Entregados", "Devoluciones"]]).setFontWeight("bold").setBackground("#e8eef8");
+  rpt.setFrozenRows(1);
+  rpt.getRange(2, 1, rpt.getMaxRows() - 1, 1).setNumberFormat("dd/mm/yyyy hh:mm");
+  rpt.getRange(2, 4, rpt.getMaxRows() - 1, 1).setNumberFormat("dd/mm/yyyy");
+  rpt.getRange(2, 2, rpt.getMaxRows() - 1, 1).setNumberFormat("@");
+
   var sumas = "count(D), sum(J), sum(K), sum(L) ";
   var etiquetas = "count(D) 'Cargas', sum(J) 'Cargados', sum(K) 'Entregados', sum(L) 'Devoluciones'";
   formula_(libro, "Diario", "=QUERY(Registros!A1:V,\"select E, " + sumas + "where E is not null group by E order by E desc label E 'Fecha', " + etiquetas + "\",1)");
@@ -43,7 +50,43 @@ function configurar() {
 function hoja_(libro, nombre) { return libro.getSheetByName(nombre) || libro.insertSheet(nombre); }
 function formula_(libro, nombre, f) { var h = hoja_(libro, nombre); h.getRange("A1").setFormula(f); h.setFrozenRows(1); }
 
-function doGet() { return salida_({ ok: true, mensaje: "Control de repartos activo" }); }
+function doGet(e) {
+  if (e && e.parameter && e.parameter.ping) return salida_({ ok: true, mensaje: "Control de repartos activo" });
+  return HtmlService.createHtmlOutputFromFile("Panel").setTitle("Control de repartos").addMetaTag("viewport", "width=device-width, initial-scale=1");
+}
+
+/** Datos para el panel web (últimos 13 meses). */
+function datosPanel() {
+  var libro = SpreadsheetApp.getActiveSpreadsheet(), tz = Session.getScriptTimeZone();
+  var desde = new Date(); desde.setMonth(desde.getMonth() - 13);
+  var desdeTxt = Utilities.formatDate(desde, tz, "yyyy-MM-dd");
+  var reg = libro.getSheetByName("Registros"), regs = [], reps = [], reportes = [];
+  if (reg.getLastRow() > 1) {
+    reg.getRange(2, 1, reg.getLastRow() - 1, 21).getValues().forEach(function (v) {
+      var f = fechaTxt_(v[4]);
+      if (!f || f < desdeTxt) return;
+      regs.push({ f: f, c: String(v[1]), n: String(v[2]), h: String(v[5]), v: v[7], r: String(v[8]), ca: +v[9] || 0, en: +v[10] || 0, dv: +v[11] || 0, m: v.slice(12, 21).map(function (x) { return +x || 0; }) });
+    });
+  }
+  var rp = libro.getSheetByName("Repartidores");
+  if (rp.getLastRow() > 1) {
+    rp.getRange(2, 1, rp.getLastRow() - 1, 3).getValues().forEach(function (v) {
+      if (String(v[0]).trim()) reps.push({ c: String(v[0]).trim(), n: String(v[1]), a: String(v[2]).trim().toUpperCase() === "SI" });
+    });
+  }
+  var rr = libro.getSheetByName("Reportes");
+  if (rr && rr.getLastRow() > 1) {
+    rr.getRange(2, 1, rr.getLastRow() - 1, 4).getValues().forEach(function (v) {
+      reportes.push({ t: Utilities.formatDate(new Date(v[0]), tz, "dd/MM HH:mm"), c: String(v[1]), f: fechaTxt_(v[3]) });
+    });
+  }
+  return { hoy: Utilities.formatDate(new Date(), tz, "yyyy-MM-dd"), siglas: SIGLAS, repartidores: reps, registros: regs, reportes: reportes };
+}
+
+function fechaTxt_(x) {
+  if (x instanceof Date) return Utilities.formatDate(x, Session.getScriptTimeZone(), "yyyy-MM-dd");
+  return String(x || "");
+}
 
 function doPost(e) {
   var lock = LockService.getScriptLock();
@@ -51,29 +94,44 @@ function doPost(e) {
     lock.waitLock(20000);
     var d = JSON.parse(e.postData.contents);
     var libro = SpreadsheetApp.getActiveSpreadsheet();
-    var nombre = repartidor_(libro, String(d.codigo || "").trim());
+    var codigo = String(d.codigo || "").trim();
+    var nombre = repartidor_(libro, codigo);
     if (!nombre) return salida_({ ok: false, error: "codigo" });
     if (d.accion === "probar") return salida_({ ok: true, nombre: nombre });
-    var reg = libro.getSheetByName("Registros");
-    var id = String(d.id || (d.registro && d.registro.id) || "");
-    if (!id) return salida_({ ok: false, error: "datos" });
-    var fila = buscar_(reg, String(d.codigo).trim(), id);
-    if (d.accion === "borrar") {
-      if (fila) reg.deleteRow(fila);
-      return salida_({ ok: true });
-    }
-    if (d.accion !== "guardar") return salida_({ ok: false, error: "accion" });
-    var r = d.registro, p = /^(\d{4})-(\d\d)-(\d\d)$/.exec(String(r.fecha));
-    if (!p || VEHICULOS.indexOf(r.veh) < 0) return salida_({ ok: false, error: "datos" });
-    var fecha = new Date(+p[1], +p[2] - 1, +p[3]);
+    if (d.accion !== "reporte") return salida_({ ok: false, error: "accion" });
+
+    var fecha = String(d.fecha || ""), p = /^(\d{4})-(\d\d)-(\d\d)$/.exec(fecha);
+    var lista = d.registros || [];
+    if (!p || !Array.isArray(lista) || lista.length > 300) return salida_({ ok: false, error: "datos" });
+    var f = new Date(+p[1], +p[2] - 1, +p[3]);
     var n = function (v) { v = Math.round(Number(v) || 0); return v < 0 ? 0 : v; };
-    var cargados = n(r.cargados), entregados = n(r.entregados);
-    var linea = [new Date(), String(d.codigo).trim(), nombre, id, fecha, String(r.hora || ""), DIAS[fecha.getDay()],
-      r.veh, String(r.ruta || "").slice(0, 80), cargados, entregados, Math.max(0, cargados - entregados)]
-      .concat(SIGLAS.map(function (s) { return n((r.mot || {})[s]); }))
-      .concat([p[1] + "-" + p[2]]);
-    if (!fila) fila = Math.max(reg.getLastRow(), 1) + 1;
-    reg.getRange(fila, 1, 1, linea.length).setValues([linea]);
+    var ahora = new Date(), lineas = [], tc = 0, te = 0;
+    for (var i = 0; i < lista.length; i++) {
+      var r = lista[i];
+      if (!r || String(r.fecha) !== fecha || VEHICULOS.indexOf(r.veh) < 0 || !r.id) return salida_({ ok: false, error: "datos" });
+      var ca = n(r.cargados), en = n(r.entregados);
+      tc += ca; te += en;
+      lineas.push([ahora, codigo, nombre, String(r.id), f, String(r.hora || ""), DIAS[f.getDay()], r.veh,
+        String(r.ruta || "").slice(0, 80), ca, en, Math.max(0, ca - en)]
+        .concat(SIGLAS.map(function (s) { return n((r.mot || {})[s]); })).concat([p[1] + "-" + p[2]]));
+    }
+
+    var reg = libro.getSheetByName("Registros"), ultima = reg.getLastRow();
+    if (ultima >= 2) {
+      var v = reg.getRange(2, 1, ultima - 1, 5).getValues();
+      for (var j = v.length - 1; j >= 0; j--) {
+        if (String(v[j][1]) === codigo && fechaTxt_(v[j][4]) === fecha) reg.deleteRow(j + 2);
+      }
+    }
+    if (lineas.length) reg.getRange(Math.max(reg.getLastRow(), 1) + 1, 1, lineas.length, lineas[0].length).setValues(lineas);
+
+    var rep = libro.getSheetByName("Reportes"), fila = 0, ur = rep.getLastRow();
+    if (ur >= 2) {
+      var w = rep.getRange(2, 1, ur - 1, 4).getValues();
+      for (var k = 0; k < w.length; k++) if (String(w[k][1]) === codigo && fechaTxt_(w[k][3]) === fecha) { fila = k + 2; break; }
+    }
+    if (!fila) fila = Math.max(ur, 1) + 1;
+    rep.getRange(fila, 1, 1, 8).setValues([[ahora, codigo, nombre, f, lineas.length, tc, te, Math.max(0, tc - te)]]);
     return salida_({ ok: true });
   } catch (err) {
     return salida_({ ok: false, error: "servidor" });
@@ -91,14 +149,6 @@ function repartidor_(libro, codigo) {
     if (String(v[i][0]).trim() === codigo && String(v[i][2]).trim().toUpperCase() === "SI") return String(v[i][1]) || codigo;
   }
   return null;
-}
-
-function buscar_(reg, codigo, id) {
-  var ultima = reg.getLastRow();
-  if (ultima < 2) return 0;
-  var v = reg.getRange(2, 2, ultima - 1, 3).getValues();
-  for (var i = 0; i < v.length; i++) if (String(v[i][0]) === codigo && String(v[i][2]) === id) return i + 2;
-  return 0;
 }
 
 function salida_(o) { return ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON); }

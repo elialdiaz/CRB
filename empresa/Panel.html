@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<base target="_top">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Control de repartos</title>
+<style>
+/* Layout: panel de una columna con pestañas; tablas que se desplazan solas en pantallas angostas */
+:root{--bg:#eef1f4;--card:#fff;--fg:#14202e;--mut:#5a6878;--line:#d5dce4;--acc:#1557c0;--onacc:#fff;--ok:#137a48;--bad:#b3261e;--soft:#e8eef8}
+@media (prefers-color-scheme:dark){:root{--bg:#0f151d;--card:#19222d;--fg:#e8eef5;--mut:#9aa9ba;--line:#2e3b4a;--acc:#6ea8ff;--onacc:#08172e;--ok:#5fd196;--bad:#ff8a80;--soft:#22314a;color-scheme:dark}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+main{max-width:1000px;margin:0 auto;padding-block:16px 40px;display:grid;gap:14px}
+header{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
+h1{margin:0;font-size:24px}h2{margin:0;font-size:17px}
+.mut{color:var(--mut);font-size:13px}.ok{color:var(--ok)}.bad{color:var(--bad)}
+.tabs{display:flex;gap:6px;flex-wrap:wrap}
+button,select,input{font:inherit;color:var(--fg);background:var(--card);border:1px solid var(--line);border-radius:8px;padding:8px 12px;min-height:40px}
+button{cursor:pointer;font-weight:600}
+button[aria-pressed="true"]{background:var(--acc);border-color:var(--acc);color:var(--onacc)}
+:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+.bar{display:flex;gap:10px;align-items:end;flex-wrap:wrap}
+label{display:grid;gap:3px;font-size:13px;color:var(--mut)}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px;display:grid;gap:10px;min-width:0}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px}
+.stat{border-top:3px solid var(--line);padding-top:6px}.stat b{display:block;font-size:26px;font-variant-numeric:tabular-nums}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}
+th,td{padding:8px 10px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}
+th:first-child,td:first-child{text-align:left}th.l,td.l{text-align:left}
+th{background:var(--soft);font-size:13px}
+tr.total td{font-weight:700;border-top:2px solid var(--line)}
+.mot{display:grid;grid-template-columns:auto 1fr auto;gap:8px;align-items:center}
+.mot i{display:block;height:10px;background:var(--acc);border-radius:3px;min-width:2px}
+.msg{padding:14px}
+</style>
+</head>
+<body>
+<main>
+<header><div><h1>Control de repartos</h1><div class="mut" id="act"></div></div><button id="recargar" type="button">Actualizar</button></header>
+<div class="tabs" id="tabs" role="group" aria-label="Vista"></div>
+<div class="bar" id="filtros"></div>
+<div id="vista"><div class="card msg">Cargando datos…</div></div>
+</main>
+<script>
+var D=null,tab="dia",sel={fecha:"",mes:"",cond:"",mesC:""};
+var NOMBRES={NH:"Nadie en casa",BA:"Faltan datos",CX:"Sin acceso",CA:"Oficina cerrada",PC:"Problema de cobro",DI:"Dirección inubicable",MR:"Mal ruteo",RD:"Rechazo de cliente",CM:"Cambio de domicilio"};
+function el(t,c,x){var e=document.createElement(t);if(c)e.className=c;if(x!=null)e.textContent=x;return e}
+function nf(v){return Number(v).toLocaleString("es-CL")}
+function pct(a,b){return b?Math.round(a*1000/b)/10+"%":"–"}
+function fmtF(f){var p=f.split("-");return p[2]+"/"+p[1]+"/"+p[0]}
+var DIAS=["domingo","lunes","martes","miércoles","jueves","viernes","sábado"];
+function dia(f){var p=f.split("-");return DIAS[new Date(+p[0],+p[1]-1,+p[2]).getDay()]}
+function suma(l){var t={n:l.length,ca:0,en:0,dv:0,m:[0,0,0,0,0,0,0,0,0]};l.forEach(function(r){t.ca+=r.ca;t.en+=r.en;t.dv+=r.dv;r.m.forEach(function(x,i){t.m[i]+=x})});return t}
+function agrupa(l,k){var o={};l.forEach(function(r){(o[r[k]]=o[r[k]]||[]).push(r)});return o}
+function nombreDe(c){var r=D.repartidores.filter(function(x){return x.c===c})[0];return r?r.n:c}
+function stats(t){var d=el("div","stats");[["Cargas",t.n],["Cargados",t.ca],["Entregados",t.en],["Devoluciones",t.dv],["% entregado",pct(t.en,t.ca)]].forEach(function(x){var s=el("div","stat");s.append(el("span","mut",x[0]),el("b",null,typeof x[1]==="number"?nf(x[1]):x[1]));d.append(s)});return d}
+function tabla(enc,filas,totalIdx){var w=el("div","scroll"),t=el("table"),h=el("tr");enc.forEach(function(x,i){var th=el("th",i===0?"l":"",x);h.append(th)});var th=el("thead");th.append(h);t.append(th);var tb=el("tbody");
+  filas.forEach(function(f,ri){var tr=el("tr",ri===totalIdx?"total":"");f.forEach(function(c){var td=el("td");if(c&&c.nodeType)td.append(c);else td.textContent=c;tr.append(td)});tb.append(tr)});t.append(tb);w.append(t);return w}
+function estado(txt,ok){return el("span",ok?"ok":"bad",txt)}
+function motivos(t){var c=el("div","card");c.append(el("h2",null,"Motivos de devolución"));var tot=t.m.reduce(function(a,b){return a+b},0);
+  if(!tot){c.append(el("div","mut","Sin devoluciones con motivo asignado."));return c}
+  var mx=Math.max.apply(null,t.m);D.siglas.forEach(function(s,i){if(!t.m[i])return;var r=el("div","mot");r.append(el("span",null,s+" "+NOMBRES[s]),(function(){var b=el("i");b.style.width=Math.max(2,t.m[i]*100/mx)+"%";return b})(),el("b",null,nf(t.m[i])));c.append(r)});
+  if(t.dv>tot)c.append(el("div","mut","Hay "+nf(t.dv-tot)+" devolución(es) sin motivo asignado."));return c}
+function meses(){var o={};D.registros.forEach(function(r){o[r.f.slice(0,7)]=1});o[D.hoy.slice(0,7)]=1;return Object.keys(o).sort().reverse()}
+function opts(s,vals,cur,fmt){s.replaceChildren();vals.forEach(function(v){var o=el("option",null,fmt?fmt(v):v);o.value=v;s.append(o)});s.value=cur}
+function filtro(lbl,ctl){var l=el("label",null,lbl);l.append(ctl);return l}
+function mesTxt(m){var p=m.split("-");return ["enero","febrero","marzo","abril","mayo","junio","julio","agosto","septiembre","octubre","noviembre","diciembre"][+p[1]-1]+" "+p[0]}
+
+function vDia(){var v=el("div");v.style.display="grid";v.style.gap="14px";
+  var l=D.registros.filter(function(r){return r.f===sel.fecha}),g=agrupa(l,"c"),rep={};
+  D.reportes.forEach(function(r){if(r.f===sel.fecha)rep[r.c]=r.t});
+  var cods=[];D.repartidores.forEach(function(r){if(r.a||g[r.c]||rep[r.c])cods.push(r.c)});Object.keys(g).forEach(function(c){if(cods.indexOf(c)<0)cods.push(c)});
+  var enviaron=cods.filter(function(c){return rep[c]}).length;
+  var c1=el("div","card");c1.append(el("h2",null,cap(dia(sel.fecha))+" "+fmtF(sel.fecha)),stats(suma(l)),el("div","mut",enviaron+" de "+cods.length+" conductores enviaron su reporte."));v.append(c1);
+  var c2=el("div","card");c2.append(el("h2",null,"Por conductor"));
+  var filas=cods.map(function(c){var t=suma(g[c]||[]);return [nombreDe(c)+" ("+c+")",estado(rep[c]?"Enviado "+rep[c]:"Sin reporte",!!rep[c]),t.n,t.ca,t.en,t.dv,pct(t.en,t.ca)]});
+  var T=suma(l);filas.push(["Total","",T.n,T.ca,T.en,T.dv,pct(T.en,T.ca)]);
+  c2.append(tabla(["Conductor","Reporte","Cargas","Cargados","Entregados","Devoluciones","% entregado"],filas,filas.length-1));v.append(c2);
+  v.append(motivos(T));
+  var det=el("div","card");det.append(el("h2",null,"Detalle de cargas"));
+  det.append(l.length?tabla(["Conductor","Hora","Vehículo","Ruta","Cargados","Entregados","Devoluciones"],l.slice().sort(function(a,b){return a.c<b.c?-1:a.c>b.c?1:a.h<b.h?-1:1}).map(function(r){return [r.n+" ("+r.c+")",r.h,r.v,r.r||"–",r.ca,r.en,r.dv]})):el("div","mut","Sin cargas este día."));
+  v.append(det);return v}
+function cap(s){return s.charAt(0).toUpperCase()+s.slice(1)}
+
+function vMes(){var v=el("div");v.style.display="grid";v.style.gap="14px";
+  var l=D.registros.filter(function(r){return r.f.slice(0,7)===sel.mes}),T=suma(l);
+  var c1=el("div","card");c1.append(el("h2",null,cap(mesTxt(sel.mes))),stats(T));v.append(c1);
+  var g=agrupa(l,"c"),c2=el("div","card");c2.append(el("h2",null,"Por conductor"));
+  var f2=Object.keys(g).sort(function(a,b){return suma(g[b]).en-suma(g[a]).en}).map(function(c){var t=suma(g[c]),dias=Object.keys(agrupa(g[c],"f")).length;return [nombreDe(c)+" ("+c+")",dias,t.n,t.ca,t.en,t.dv,pct(t.en,t.ca)]});
+  f2.push(["Total","",T.n,T.ca,T.en,T.dv,pct(T.en,T.ca)]);
+  c2.append(tabla(["Conductor","Días trabajados","Cargas","Cargados","Entregados","Devoluciones","% entregado"],f2,f2.length-1));v.append(c2);
+  var gd=agrupa(l,"f"),c3=el("div","card");c3.append(el("h2",null,"Por día"));
+  var f3=Object.keys(gd).sort().reverse().map(function(f){var t=suma(gd[f]);return [fmtF(f)+" "+dia(f).slice(0,3),Object.keys(agrupa(gd[f],"c")).length,t.ca,t.en,t.dv,pct(t.en,t.ca)]});
+  c3.append(f3.length?tabla(["Fecha","Conductores","Cargados","Entregados","Devoluciones","% entregado"],f3):el("div","mut","Sin datos este mes."));v.append(c3);
+  v.append(motivos(T));return v}
+
+function vCond(){var v=el("div");v.style.display="grid";v.style.gap="14px";
+  var l=D.registros.filter(function(r){return r.c===sel.cond&&(!sel.mesC||r.f.slice(0,7)===sel.mesC)}),T=suma(l);
+  var c1=el("div","card");c1.append(el("h2",null,nombreDe(sel.cond)+" ("+sel.cond+") · "+(sel.mesC?cap(mesTxt(sel.mesC)):"Todos los meses")),stats(T));v.append(c1);
+  var gd=agrupa(l,"f"),c2=el("div","card");c2.append(el("h2",null,"Por día"));
+  var rep={};D.reportes.forEach(function(r){if(r.c===sel.cond)rep[r.f]=r.t});
+  var f=Object.keys(gd).sort().reverse().map(function(d){var t=suma(gd[d]);return [fmtF(d)+" "+dia(d).slice(0,3),estado(rep[d]?"Enviado "+rep[d]:"Sin reporte",!!rep[d]),t.n,t.ca,t.en,t.dv,pct(t.en,t.ca)]});
+  c2.append(f.length?tabla(["Fecha","Reporte","Cargas","Cargados","Entregados","Devoluciones","% entregado"],f):el("div","mut","Sin datos."));v.append(c2);
+  v.append(motivos(T));return v}
+
+function dibuja(){
+  var t=document.getElementById("tabs");t.replaceChildren();
+  [["dia","Día"],["mes","Mes"],["cond","Conductor"]].forEach(function(x){var b=el("button",null,x[1]);b.type="button";b.setAttribute("aria-pressed",tab===x[0]);b.onclick=function(){tab=x[0];dibuja()};t.append(b)});
+  var f=document.getElementById("filtros");f.replaceChildren();
+  if(tab==="dia"){var i=el("input");i.type="date";i.value=sel.fecha;i.onchange=function(){if(i.value){sel.fecha=i.value;dibuja()}};f.append(filtro("Fecha",i))}
+  else{var s=el("select");opts(s,tab==="mes"?meses():[""].concat(meses()),tab==="mes"?sel.mes:sel.mesC,function(m){return m?cap(mesTxt(m)):"Todos los meses"});s.onchange=function(){if(tab==="mes")sel.mes=s.value;else sel.mesC=s.value;dibuja()};f.append(filtro("Mes",s));
+    if(tab==="cond"){var cs=el("select"),vals=D.repartidores.map(function(r){return r.c});D.registros.forEach(function(r){if(vals.indexOf(r.c)<0)vals.push(r.c)});opts(cs,vals,sel.cond,function(c){return nombreDe(c)+" ("+c+")"});cs.onchange=function(){sel.cond=cs.value;dibuja()};f.append(filtro("Conductor",cs))}}
+  var out=document.getElementById("vista");out.replaceChildren(tab==="dia"?vDia():tab==="mes"?vMes():(sel.cond?vCond():el("div","card msg","Aún no hay conductores registrados.")))}
+function iniciar(d){D=d;if(!sel.fecha){sel.fecha=D.hoy;sel.mes=D.hoy.slice(0,7);sel.cond=D.repartidores.length?D.repartidores[0].c:""}
+  document.getElementById("act").textContent="Actualizado "+new Date().toLocaleTimeString("es-CL",{hour:"2-digit",minute:"2-digit"});dibuja()}
+function cargar(){document.getElementById("act").textContent="Cargando…";
+  if(window.google&&google.script&&google.script.run)google.script.run.withSuccessHandler(iniciar).withFailureHandler(function(){document.getElementById("vista").replaceChildren(el("div","card msg bad","No se pudieron cargar los datos. Actualiza la página."))}).datosPanel();}
+document.getElementById("recargar").onclick=cargar;cargar();
+</script>
+</body>
+</html>
