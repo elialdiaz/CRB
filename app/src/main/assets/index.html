@@ -47,13 +47,6 @@ button:disabled{opacity:.5}
 <header><h1>Control de repartos</h1><div class="mut" id="hoy"></div></header>
 
 <section class="card">
-  <div class="head"><h2>Sueldo del mes</h2><select id="mes" aria-label="Mes del sueldo" style="width:auto"></select></div>
-  <div class="big" id="total"></div>
-  <div class="num" id="detalle" style="white-space:pre-line"></div>
-  <div class="mut" id="falta"></div>
-</section>
-
-<section class="card">
   <div class="seg" id="periodo" role="group" aria-label="Periodo"></div>
   <div class="stats" id="stats"></div>
   <div class="mut" id="motResumen"></div>
@@ -78,6 +71,10 @@ button:disabled{opacity:.5}
   <button type="button" id="cancelar" hidden>Cancelar edición</button>
 </form>
 
+<div class="head"><h2>Registros</h2><button id="csv" hidden>Descargar planilla</button></div>
+<div id="aviso" class="mut" role="status"></div>
+<div id="lista" style="display:grid;gap:10px"></div>
+
 <details class="card" id="ajustes">
   <summary>Mis datos y sueldo</summary>
   <div style="display:grid;gap:10px;margin-top:10px">
@@ -90,9 +87,12 @@ button:disabled{opacity:.5}
   </div>
 </details>
 
-<div class="head"><h2>Registros</h2><button id="csv" hidden>Descargar planilla</button></div>
-<div id="aviso" class="mut" role="status"></div>
-<div id="lista" style="display:grid;gap:10px"></div>
+<section class="card">
+  <div class="head"><h2>Sueldo del mes</h2><select id="mes" aria-label="Mes del sueldo" style="width:auto"></select></div>
+  <div class="big" id="total"></div>
+  <div class="num" id="detalle" style="white-space:pre-line"></div>
+  <div class="mut" id="falta"></div>
+</section>
 </main>
 <script>
 const $=id=>document.getElementById(id);
